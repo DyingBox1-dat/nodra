@@ -1,0 +1,32 @@
+{
+  "name": "nodra",
+  "private": true,
+  "version": "0.2.8",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build && node portable.mjs",
+    "build:windows": "npm run build && powershell.exe -NoProfile -ExecutionPolicy Bypass -File windows/build.ps1",
+    "test:windows": "node tests/windows.cjs",
+    "preview": "vite preview",
+    "test": "node tests/drag.cjs && node tests/phase1.cjs && node tests/phase2.cjs && node tests/cards.cjs && node tests/navigation.cjs && node tests/colors.cjs && node tests/extract.cjs && node tests/manual.cjs && node tests/layers.cjs && node tests/paint.cjs && node tests/clean-cut.cjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/geist": "^5.2.0",
+    "@fontsource-variable/geist-mono": "^5.3.0",
+    "lucide-react": "^0.511.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^4.4.1",
+    "playwright": "^1.66.1",
+    "prettier": "^3.6.2",
+    "tailwindcss": "^4.1.0",
+    "typescript": "~5.8.3",
+    "vite": "^6.3.5"
+  }
+}

@@ -1,0 +1,11 @@
+node_modules/
+dist/
+*.tsbuildinfo
+test-results/
+windows/.tools/
+windows/build/
+release/
+
+# Entregas antiguas: el repositorio publica solo la versión actual
+NODRA-fase-*.zip
+NODRA-v2.[1-7].html

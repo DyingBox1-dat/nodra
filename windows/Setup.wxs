@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="NODRA" Language="3082" Codepage="1252" Version="$(var.Version)"
+           Manufacturer="NODRA" UpgradeCode="0C1E87CB-6423-43A0-A61F-A21A75832929">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" InstallPrivileges="limited"
+             Platform="x64" SummaryCodepage="1252" Description="NODRA · Editor visual de interfaces"/>
+    <MajorUpgrade DowngradeErrorMessage="Ya tienes una versión más reciente de NODRA."/>
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high"/>
+    <Icon Id="Nodra.ico" SourceFile="windows\build\NODRA.ico"/>
+    <Property Id="ARPPRODUCTICON" Value="Nodra.ico"/>
+    <Property Id="ARPNOMODIFY" Value="1"/>
+    <Property Id="DESKTOPLINK" Secure="yes">
+      <RegistrySearch Id="PreviousShortcut" Root="HKCU" Key="Software\NODRA\Editor" Name="Desktop" Type="raw" Win64="yes"/>
+    </Property>
+    <Property Id="WEBVIEWMACHINE">
+      <RegistrySearch Id="MachineRuntime" Root="HKLM" Key="SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" Name="pv" Type="raw" Win64="no"/>
+    </Property>
+    <Property Id="WEBVIEWUSER">
+      <RegistrySearch Id="UserRuntime" Root="HKCU" Key="SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" Name="pv" Type="raw" Win64="no"/>
+    </Property>
+    <Condition Message="NODRA requiere Windows 10 u 11 de 64 bits.">Installed OR VersionNT64 &gt;= 603</Condition>
+    <Condition Message="Instala Microsoft Edge WebView2 Runtime (Evergreen) y vuelve a abrir el instalador.">
+      Installed OR (WEBVIEWMACHINE AND WEBVIEWMACHINE &lt;&gt; "0.0.0.0") OR (WEBVIEWUSER AND WEBVIEWUSER &lt;&gt; "0.0.0.0")
+    </Condition>
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="LocalPrograms" Name="Programs">
+          <Directory Id="INSTALLDIR" Name="NODRA">
+            <Component Id="Editor" Guid="1681DBE6-EB10-4C5D-9F4C-6FA96CEB550D" Win64="yes">
+              <File Id="Exe" Source="windows\build\NODRA.exe"/>
+              <File Id="Core" Source="windows\build\Microsoft.Web.WebView2.Core.dll"/>
+              <File Id="Forms" Source="windows\build\Microsoft.Web.WebView2.WinForms.dll"/>
+              <File Id="Loader" Source="windows\build\WebView2Loader.dll"/>
+              <File Id="Notices" Source="windows\build\Licencias.txt"/>
+              <RegistryValue Root="HKCU" Key="Software\NODRA\Editor" Name="Version" Value="[ProductVersion]" Type="string" KeyPath="yes"/>
+              <Shortcut Id="Menu" Directory="ProgramMenuFolder" Name="NODRA" WorkingDirectory="INSTALLDIR"
+                        Target="[#Exe]" Description="Editor visual de interfaces" Icon="Nodra.ico"/>
+              <RemoveFolder Id="EditorFolder" Directory="INSTALLDIR" On="uninstall"/>
+              <RemoveFolder Id="ProgramsIfEmpty" Directory="LocalPrograms" On="uninstall"/>
+            </Component>
+          </Directory>
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder"/>
+      <Directory Id="DesktopFolder">
+        <Component Id="Desktop" Guid="880190B2-91E8-4A92-A590-D07B8001CCE3" Win64="yes">
+          <Condition>DESKTOPLINK = "1"</Condition>
+          <Shortcut Id="DesktopIcon" Name="NODRA" WorkingDirectory="INSTALLDIR" Target="[INSTALLDIR]NODRA.exe" Icon="Nodra.ico"/>
+          <RegistryValue Root="HKCU" Key="Software\NODRA\Editor" Name="Desktop" Value="1" Type="string" KeyPath="yes"/>
+        </Component>
+      </Directory>
+    </Directory>
+    <Feature Id="Main" Title="NODRA" Level="1" Absent="disallow">
+      <ComponentRef Id="Editor"/>
+      <ComponentRef Id="Desktop"/>
+    </Feature>
+    <UI>
+      <TextStyle Id="Normal" FaceName="Segoe UI" Size="9"/>
+      <TextStyle Id="Title" FaceName="Segoe UI" Size="15" Bold="yes"/>
+      <Property Id="DefaultUIFont" Value="Normal"/>
+      <TextStyle Id="WixUI_Font_Normal" FaceName="Segoe UI" Size="9"/>
+      <TextStyle Id="WixUI_Font_Bigger" FaceName="Segoe UI" Size="12"/>
+      <TextStyle Id="WixUI_Font_Title" FaceName="Segoe UI" Size="9" Bold="yes"/>
+      <DialogRef Id="ErrorDlg"/>
+      <DialogRef Id="FilesInUse"/>
+      <DialogRef Id="MsiRMFilesInUse"/>
+      <DialogRef Id="ProgressDlg"/>
+      <DialogRef Id="FatalError"/>
+      <DialogRef Id="UserExit"/>
+      <Dialog Id="Setup" Width="330" Height="177" Title="Instalar NODRA">
+        <Control Id="Brand" Type="Icon" X="16" Y="14" Width="38" Height="38" IconSize="48" Text="Logo"/>
+        <Control Id="Heading" Type="Text" X="64" Y="13" Width="230" Height="23" Text="{\Title}NODRA"/>
+        <Control Id="Subheading" Type="Text" X="65" Y="36" Width="245" Height="18" Text="Editor visual de interfaces"/>
+        <Control Id="Info" Type="Text" X="18" Y="65" Width="295" Height="35" Text="Se instalará solo para tu cuenta y aparecerá en el menú Inicio. Tus proyectos se guardarán localmente, separados de los del navegador."/>
+        <Control Id="DesktopChoice" Type="CheckBox" X="18" Y="107" Width="275" Height="17" Property="DESKTOPLINK" CheckBoxValue="1" Text="Crear también un acceso directo en el escritorio"/>
+        <Control Id="Separator" Type="Line" X="0" Y="134" Width="330" Height="1"/>
+        <Control Id="Install" Type="PushButton" X="156" Y="145" Width="74" Height="21" Default="yes" Text="&amp;Instalar">
+          <Publish Event="EndDialog" Value="Return">1</Publish>
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="238" Y="145" Width="74" Height="21" Cancel="yes" Text="Cancelar">
+          <Publish Event="EndDialog" Value="Exit">1</Publish>
+        </Control>
+      </Dialog>
+      <Dialog Id="Done" Width="310" Height="107" Title="NODRA">
+        <Control Id="Brand" Type="Icon" X="15" Y="14" Width="38" Height="38" IconSize="48" Text="Logo"/>
+        <Control Id="Result" Type="Text" X="62" Y="16" Width="230" Height="45" Text="Instalación completada. Abre NODRA desde el menú Inicio. Para recuperar un proyecto del navegador, importa su archivo JSON."/>
+        <Control Id="Finish" Type="PushButton" X="220" Y="74" Width="74" Height="21" Default="yes" Cancel="yes" Text="Finalizar">
+          <Publish Event="EndDialog" Value="Return">1</Publish>
+        </Control>
+      </Dialog>
+      <AdminUISequence>
+        <Show Dialog="Done" OnExit="success">1</Show>
+        <Show Dialog="FatalError" OnExit="error">1</Show>
+        <Show Dialog="UserExit" OnExit="cancel">1</Show>
+      </AdminUISequence>
+      <InstallUISequence>
+        <Show Dialog="Setup" Before="ProgressDlg">NOT Installed AND NOT PATCH</Show>
+        <Show Dialog="ProgressDlg" Before="ExecuteAction">1</Show>
+        <Show Dialog="Done" OnExit="success">NOT Installed AND NOT REMOVE</Show>
+        <Show Dialog="FatalError" OnExit="error">1</Show>
+        <Show Dialog="UserExit" OnExit="cancel">1</Show>
+      </InstallUISequence>
+    </UI>
+    <Binary Id="Logo" SourceFile="windows\build\NODRA.ico"/>
+    <UIRef Id="WixUI_Common"/>
+    <UIRef Id="WixUI_ErrorProgressText"/>
+  </Product>
+</Wix>

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="960" viewBox="144 144 960 960">
+  <title>NODRA</title>
+  <defs>
+    <linearGradient id="bisel" x1="30%" y1="0%" x2="46%" y2="100%">
+      <stop stop-color="#484848"/>
+      <stop offset=".24" stop-color="#1b1b1b"/>
+      <stop offset=".6" stop-color="#090909"/>
+      <stop offset="1" stop-color="#282828"/>
+    </linearGradient>
+  </defs>
+  <g id="base">
+    <rect x="144" y="144" width="960" height="960" rx="253" fill="url(#bisel)"/>
+    <rect x="146" y="146" width="956" height="956" rx="251" fill-opacity=".29"/>
+    <rect x="148" y="148" width="952" height="952" rx="249" fill-opacity=".42"/>
+    <rect x="150" y="150" width="948" height="948" rx="247" fill-opacity=".62"/>
+    <rect x="152" y="152" width="944" height="944" rx="245"/>
+  </g>
+  <g id="simbolo" fill="#fdfdfd" transform="translate(0 -6)">
+    <path id="pluma" d="M408 804 Q442 650 480 498 Q484 481 505 476 C618 449 682 401 765 305 Q785 284 813 305 Q875 359 932 419 C946 433 946 454 931 468 C870 528 832 619 824 714 Q822 735 802 742 Q635 804 473 859 L472 816 601 673.5 C636 685 677 662 676.5 625 C676 596 654 575 624 575.5 C583 576 557 618 578 653 L449 803 Z"/>
+    <g id="pixeles">
+      <rect x="403" y="828.5" width="44" height="42.5"/>
+      <rect x="357.5" y="872.5" width="43" height="41.5"/>
+      <rect x="316.5" y="918" width="37" height="36"/>
+    </g>
+  </g>
+</svg>
