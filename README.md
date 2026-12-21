@@ -4,7 +4,7 @@ Editor local de interfaces para Chrome o Edge de escritorio. Abre **NODRA-v2.8.h
 
 ## Instalar en Windows
 
-Abre **release/NODRA-v2.8-Windows-x64.msi**, elige si quieres un acceso directo en el escritorio y pulsa **Instalar**. Busca **NODRA** en Inicio. El instalador es para tu cuenta de Windows 10 u 11 x64 y requiere Microsoft Edge WebView2 Runtime Evergreen actualizado y .NET Framework 4.8. Esta compilación local carece de firma de editor. Windows puede mostrar un aviso de editor desconocido.
+Descarga **NODRA-v2.8-Windows-x64.msi** desde la [página de versiones](https://github.com/DyingBox1-dat/nodra/releases/latest) (si lo compilas tú, está en `release/`), ábrelo, elige si quieres un acceso directo en el escritorio y pulsa **Instalar**. Busca **NODRA** en Inicio. El instalador es para tu cuenta de Windows 10 u 11 x64 y requiere Microsoft Edge WebView2 Runtime Evergreen actualizado y .NET Framework 4.8. Esta compilación local carece de firma de editor. Windows puede mostrar un aviso de editor desconocido.
 
 El ejecutable incorpora el editor y se instala en `%LOCALAPPDATA%\Programs\NODRA`. No requiere Node.js, servidor web ni conexión a Internet para editar. Usa una ventana de Windows con WebView2, un perfil independiente y el diálogo nativo para guardar exportaciones. Abrir la aplicación otra vez activa la ventana existente.
 
