@@ -9,6 +9,7 @@ import {
   type Rule,
 } from '../core/css';
 import type { LiveRule } from '../core/source';
+import { originsOf, type Origin } from '../core/sourcemap';
 
 /*
  * La web abierta dentro de NODRA, leída con el inspector del propio navegador. Aquí no se
@@ -51,6 +52,7 @@ interface Header {
   sourceURL: string;
   isInline: boolean;
   ownerNode?: number;
+  sourceMapURL?: string;
 }
 interface Sheet {
   id: string;
@@ -59,6 +61,8 @@ interface Sheet {
   rules: Rule[];
   /** Lo que decía cada regla al cargarse. */
   known: Declaration[][];
+  /** De qué línea de Sass o Less sale cada una. */
+  compiled: (Origin | null)[];
 }
 
 const nodes = new Map<number, Node>();
@@ -135,6 +139,29 @@ async function originOf({ sourceURL, isInline, ownerNode }: Header) {
   const at = attributes.indexOf('data-vite-dev-id');
   return at < 0 ? '' : attributes[at + 1].replaceAll('\\', '/').split('?')[0];
 }
+/** Lee un mapa de origen que no viene dentro de la hoja: está en la carpeta del proyecto. */
+let readMap: (sheet: string, map: string) => Promise<string | null> = async () => null;
+export const setMapReader = (reader: typeof readMap) => void (readMap = reader);
+
+async function mapOf({ sourceMapURL, sourceURL }: Header) {
+  if (!sourceMapURL) return null;
+  if (!sourceMapURL.startsWith('data:')) return readMap(sourceURL, sourceMapURL);
+  const at = sourceMapURL.indexOf(',');
+  const data = sourceMapURL.slice(at + 1);
+  if (!sourceMapURL.slice(0, at).endsWith(';base64')) return decodeURIComponent(data);
+  return new TextDecoder().decode(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)));
+}
+/** Se mira con el texto recién cargado: los cambios de NODRA moverían las posiciones. */
+async function compiledFrom(header: Header, text: string, rules: Rule[]) {
+  const json = await mapOf(header).catch(() => null);
+  if (!json) return rules.map(() => null);
+  const at = originsOf(json);
+  const lines = linesOf(text);
+  return rules.map(({ start, declarations }) => {
+    const { line, column } = lines.place(start + (declarations[0]?.start ?? 0));
+    return at(line, column);
+  });
+}
 async function load(id: string): Promise<Sheet | null> {
   const header = headers.get(id);
   if (!header) return null;
@@ -144,7 +171,8 @@ async function load(id: string): Promise<Sheet | null> {
       originOf(header),
     ]);
     const rules = parseCss(text);
-    return { id, origin, text, rules, known: rules.map((rule) => rule.declarations) };
+    const known = rules.map((rule) => rule.declarations);
+    return { id, origin, text, rules, known, compiled: await compiledFrom(header, text, rules) };
   } catch {
     return null;
   }
@@ -154,10 +182,17 @@ function sheet(id: string) {
   sheets.set(id, found);
   return found;
 }
-function liveRule({ rules, known, origin }: Sheet, i: number): LiveRule {
+function liveRule({ rules, known, origin, compiled }: Sheet, i: number): LiveRule {
   const { key } = rules[i];
   const same = rules.filter((rule) => rule.key === key);
-  return { key, nth: same.indexOf(rules[i]), of: same.length, declarations: known[i], origin };
+  return {
+    key,
+    nth: same.indexOf(rules[i]),
+    of: same.length,
+    declarations: known[i],
+    origin,
+    ...(compiled[i] && { compiled: compiled[i] }),
+  };
 }
 
 async function write(target: Sheet, { start, end }: Rule, body: string) {
@@ -387,6 +422,16 @@ export function forget() {
   sheets.clear();
   root = 0;
 }
+/** Las hojas de una página que ya no está dejan de existir sin avisar. */
+const prune = () =>
+  Promise.all(
+    [...headers.keys()].map((styleSheetId) =>
+      call('CSS.getStyleSheetText', { styleSheetId }).catch(() => {
+        headers.delete(styleSheetId);
+        sheets.delete(styleSheetId);
+      })
+    )
+  );
 /** Prepara el inspector. Se puede repetir sin problema después de cada carga. */
 export async function attach() {
   for (const domain of ['DOM', 'CSS', 'Overlay']) await call(domain + '.enable');
@@ -397,8 +442,10 @@ export function listenPage({ picked, changed }: PageEvents) {
     'DOM.setChildNodes': ({ parentId, nodes: list }: { parentId: number; nodes: RawNode[] }) =>
       remember(parentId, list),
     'DOM.documentUpdated': () => {
-      // Las hojas de la página anterior se van sin avisar.
-      forget();
+      nodes.clear();
+      root = 0;
+      // Puede llegar después de las hojas de la página nueva: no se olvidan todas de golpe.
+      void prune();
       changed('document');
     },
     'CSS.styleSheetAdded': ({ header }: { header: Header }) => {

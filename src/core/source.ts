@@ -13,6 +13,7 @@ import {
   type Edit,
   type Rule,
 } from './css';
+import type { Origin } from './sourcemap';
 
 /**
  * Un archivo con estilos. Los cambios se cuentan desde `base`; `disk` es lo que hay guardado.
@@ -246,6 +247,8 @@ export interface LiveRule {
   declarations: Declaration[];
   /** Dirección de la hoja o archivo que declara el servidor. */
   origin: string;
+  /** La ha generado Sass o Less: aquí está escrita de verdad. */
+  compiled?: Origin;
 }
 
 const MODULE = /\.module\.css$/i;
@@ -360,7 +363,9 @@ export function finder(files: Files, edits: StyleEdit[]) {
     const found = rules.get(unscoped(key))?.filter(({ ref }) => isComponent(ref.path));
     return found?.length ? found : undefined;
   };
-  return ({ key, nth, of, declarations, origin }: LiveRule): RuleRef | null => {
+  return ({ key, nth, of, declarations, origin, compiled }: LiveRule): RuleRef | null => {
+    // Lo escrito en un CSS generado se perdería la próxima vez que se generase.
+    if (compiled) return null;
     const alike = (
       rules.get(key) ??
       rules.get(unmarked(key)) ??
@@ -438,6 +443,8 @@ export interface ElementInfo {
   /** Página en la que se eligió y selector que solo cumple él. */
   page: string;
   selector: string;
+  /** Dónde están escritos sus estilos cuando los genera Sass o Less. */
+  sources?: string[];
 }
 /** Lo que no se puede escribir en un archivo de estilos, por elemento. */
 export interface Asked {
@@ -491,11 +498,12 @@ export function webBrief(
   const parts = [`# Cambios en ${project || 'la web'}`, `Vistos en ${url}.`];
   if (requests.length || displaced.length) {
     parts.push('## Por hacer');
-    requests.forEach(({ label, html, page, selector, rule, note }, i) => {
+    requests.forEach(({ label, html, page, selector, sources, rule, note }, i) => {
       parts.push(
         [
           `${i + 1}. **${label}**`,
           `   - Está en la página \`${page}\`, en \`${selector}\`.`,
+          ...(sources ?? []).map((from) => `   - Sus estilos salen de ${from}.`),
           ...(html
             ? ['   - Su HTML empieza así:', '', '     ```html', `     ${html}`, '     ```', '']
             : []),

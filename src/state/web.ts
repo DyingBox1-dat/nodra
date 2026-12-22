@@ -221,6 +221,20 @@ export async function findServers() {
 async function readFile(folder: string, path: string) {
   return (await host<{ text: string }>('folder-read', { folder, path })).text;
 }
+/** El mapa de una hoja generada está junto a ella, en la carpeta del proyecto. */
+page.setMapReader(async (sheet, map) => {
+  const { folder } = web.get();
+  const from = parseUrl(sheet)?.pathname;
+  if (!folder || !from) return null;
+  // La hoja de la web puede servirse desde una subcarpeta: manda el final de la ruta.
+  const same = folder.files.filter(
+    (path) => path.endsWith('.css') && from.endsWith('/' + path.split('/').pop())
+  );
+  const file = same.find((path) => from.endsWith('/' + path)) ?? (same.length === 1 && same[0]);
+  if (!file) return null;
+  const beside = decodeURIComponent(new URL(map, 'http://carpeta/' + file).pathname.slice(1));
+  return readFile(folder.folder, beside).catch(() => null);
+});
 async function adopt(folder: Folder) {
   const texts = await Promise.all(
     folder.files.slice(0, 400).map(async (path) => {
@@ -490,13 +504,18 @@ export function change(ref: RuleRef, changes: Edit[]) {
 /** Guarda cómo era el elemento la primera vez que se cambia o se anota algo en él. */
 function keepElement(element: Chosen) {
   const { files, elements } = web.get();
-  const { name, text, html, page: at, selector, inline } = element;
+  const { name, text, html, page: at, selector, inline, rules } = element;
+  const sources = rules.flatMap(({ selector: own, compiled }) =>
+    compiled ? [`\`${own}\` en \`${compiled.source}\`, línea ${compiled.line}`] : []
+  );
   const ref = looseRef(element);
   const id = idOf(ref);
   const label = name + (text ? ` «${text}»` : '');
   const base = files[ref.path]?.base ?? '';
   web.set({
-    elements: elements[id] ? elements : { ...elements, [id]: { label, html, page: at, selector } },
+    elements: elements[id]
+      ? elements
+      : { ...elements, [id]: { label, html, page: at, selector, sources } },
     files: ruleOf(files, ref)
       ? files
       : { ...files, [ref.path]: sourceFile(`${base}${selector} { ${inline} }\n`) },

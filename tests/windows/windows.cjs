@@ -283,7 +283,7 @@ const saveTitle = 'Guardar proyecto NODRA';
     await id('home-web').click();
     await page.getByRole('button', { name: 'Elegir la carpeta' }).click();
     dialog('Elige la carpeta de tu proyecto web', path.join(temp, 'tienda'));
-    await page.getByText('4 archivos con estilos').waitFor();
+    await page.getByText('5 archivos con estilos').waitFor();
     const opened = context.waitForEvent('page');
     await page.getByRole('button', { name: 'Tienda de prueba' }).click();
     const web = await opened;

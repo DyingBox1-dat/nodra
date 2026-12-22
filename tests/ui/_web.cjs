@@ -110,7 +110,7 @@ async function connectWeb({ browser, page, id }) {
   await page.getByRole('button', { name: 'Tienda de prueba' }).click();
   await id('web-slot').waitFor();
   return {
-    ...{ url, file, read, pie, site, placed, opened, loaded, delay },
+    ...{ url, file, read, pie, site, placed, opened, loaded, delay, reply },
     ...{ field, write, style, until, choose, chosen, comeBack },
   };
 }

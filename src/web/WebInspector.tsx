@@ -211,6 +211,7 @@ function Targets({
   }, [selector, element.nodeId]);
   const total = count?.id === selector ? count.total : -1;
   const lost = targets.filter((item) => !item).length;
+  const compiled = element.rules.filter((rule) => rule.compiled);
   return (
     <div role="radiogroup" aria-label="Dónde se cambia" className="targets" onKeyDown={nextTarget}>
       <button
@@ -258,6 +259,15 @@ function Targets({
           {lost === 1 ? 'Hay otra regla que no está' : `Hay otras ${lost} reglas que no están`} en
           los archivos de estilos de la carpeta, o no se sabe en cuál (por ejemplo, con Tailwind).
           Para eso usa «Solo este elemento».
+        </p>
+      )}
+      {compiled.length > 0 && (
+        <p className="hint">
+          Salen de Sass o Less, que NODRA no escribe:{' '}
+          {compiled
+            .map((rule) => `${rule.selector} en ${rule.compiled!.source}:${rule.compiled!.line}`)
+            .join(', ')}
+          . El encargo lo dirá.
         </p>
       )}
     </div>

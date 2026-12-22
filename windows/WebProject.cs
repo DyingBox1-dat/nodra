@@ -408,7 +408,8 @@ internal sealed class WebProject
     {
         string path = Inside(message.Text("folder"), message.Text("path"));
         string name = Path.GetFileName(path).ToLowerInvariant();
-        if (!IsStyle(name) && !IsComponent(name) && name != "package.json") throw new IOException("NODRA solo lee los estilos del proyecto.");
+        // Los mapas de origen solo se leen: dicen de qué línea de Sass sale cada regla.
+        if (!IsStyle(name) && !IsComponent(name) && !name.EndsWith(".css.map") && name != "package.json") throw new IOException("NODRA solo lee los estilos del proyecto.");
         if (new FileInfo(path).Length > 8000000) throw new IOException("El archivo es demasiado grande.");
         return new { text = await Task.Run(() => File.ReadAllText(path, Strict)) };
     }

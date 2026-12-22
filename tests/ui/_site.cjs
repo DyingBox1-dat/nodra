@@ -10,7 +10,8 @@ const HTML = `<!doctype html><html lang="es"><title>Tienda de prueba</title>
 <main><h1 class="titulo suelto">Alta de clientes</h1>
 <div class="acciones"><button class="btn btn-primary">Guardar</button><button class="btn">Cancelar</button></div>
 <p class="_aviso_1x2y3_2">Faltan datos</p></main>
-<footer class="pie" data-v-7ba5bd90>Pie de la tienda</footer>`;
+<footer class="pie" data-v-7ba5bd90>Pie de la tienda</footer>
+<p class="sello">Envío gratis</p>`;
 const BASE = `/* Colores de la tienda */
 :root {
   --accent: #7c3aed; /* morado */
@@ -56,6 +57,18 @@ const PIE = [
   '',
 ].join('\r\n');
 
+// Lo que genera Sass, con su mapa al lado: NODRA lo enseña pero no lo escribe.
+const SELLO = `.sello {
+  color: #444444;
+}
+/*# sourceMappingURL=sello.css.map */
+`;
+const SELLO_MAP = JSON.stringify({
+  version: 3,
+  sources: ['../scss/_sello.scss'],
+  mappings: 'AAKA;EACE',
+});
+
 /** Crea la web en una carpeta vacía y la pone en marcha en este equipo. */
 async function site(folder, port = 0) {
   fs.rmSync(folder, { recursive: true, force: true });
@@ -67,7 +80,7 @@ async function site(folder, port = 0) {
   const page = () => {
     const css = fs.readFileSync(component, 'utf8').split('<style scoped>')[1].split('</style>')[0];
     const from = '/proyecto/src/Pie.vue?vue&type=style&index=0&lang.css';
-    return `${HTML}\n<style data-vite-dev-id="${from}">${css.replace('.pie', '.pie[data-v-7ba5bd90]')}</style>`;
+    return `${HTML}\n<link rel="stylesheet" href="/css/sello.css">\n<style data-vite-dev-id="${from}">${css.replace('.pie', '.pie[data-v-7ba5bd90]')}</style>`;
   };
   const file = (name) => path.join(folder, 'css', name);
   const read = (name) => fs.readFileSync(file(name), 'utf8');
@@ -75,6 +88,8 @@ async function site(folder, port = 0) {
   fs.writeFileSync(file('base.css'), BASE);
   fs.writeFileSync(file('botones.css'), BOTONES);
   fs.writeFileSync(file('aviso.module.css'), AVISO);
+  fs.writeFileSync(file('sello.css'), SELLO);
+  fs.writeFileSync(file('sello.css.map'), SELLO_MAP);
   /** Lo que hace Vite con un CSS Module. */
   const compile = (css) =>
     css.replace('.aviso', '._aviso_1x2y3_2').replace('entra', '_entra_1x2y3_2');
@@ -87,8 +102,14 @@ async function site(folder, port = 0) {
   await new Promise((done) => server.listen(port, '127.0.0.1', done));
   // Que la prueba pueda terminar aunque nadie pare el servidor.
   server.unref();
-  const files = ['css/base.css', 'css/botones.css', 'css/aviso.module.css', 'src/Pie.vue'];
+  const files = [
+    'css/base.css',
+    'css/botones.css',
+    'css/aviso.module.css',
+    'css/sello.css',
+    'src/Pie.vue',
+  ];
   const url = `http://localhost:${server.address().port}/`;
   return { url, file, read, files, pie: () => fs.readFileSync(component, 'utf8') };
 }
-module.exports = { AVISO, BASE, BOTONES, PIE, site };
+module.exports = { AVISO, BASE, BOTONES, PIE, SELLO, site };
