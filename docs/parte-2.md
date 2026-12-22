@@ -1,6 +1,6 @@
 # Parte 2
 
-Lo que queda por hacer en NODRA después de la 2.9, listo para continuar en otra sesión (por ejemplo, con Sonnet 5.6). La parte 1 rehízo el núcleo, el lienzo, el guardado, las exportaciones, el modo Proyecto y el programa de Windows. Aquí están los remates y la distribución.
+Lo que queda por hacer en NODRA después de la 2.9, listo para continuar en otra sesión (por ejemplo, con Sonnet 5.6). La parte 1 rehízo el núcleo, el lienzo, el guardado, las exportaciones, el modo Proyecto y el programa de Windows. La parte 2 ya añadió el doble clic en `.nodra`, el registro de errores, estilos dentro de componentes, «Mis piezas» y mejoras de capturas y accesibilidad. Aquí queda lo que falta.
 
 ## Antes de empezar
 
@@ -27,31 +27,11 @@ Tres avisos del equipo en el que se trabaja:
 - Crea la etiqueta `v2.9` y una versión en GitHub con el MSI, el HTML y la huella SHA-256 del MSI en el texto. Mira la 2.8 como modelo.
 - `.github/workflows/comprobar.yml` pasa las pruebas en cada subida. Comprueba que la primera ejecución sale en verde: se escribió sin poder probarla en GitHub.
 
+- Al instalarla, comprueba que un doble clic en un `.nodra` abre NODRA. Las pruebas entregan el archivo al programa, pero no instalan nada.
+
 **Hecho cuando** el enlace «página de versiones» del README descarga la 2.9 y se instala encima de la 2.8 sin perder proyectos.
 
-## 2. Abrir proyectos con doble clic (`.nodra`)
-
-Hoy un proyecto es un `.json` y hay que abrirlo desde el programa. `windows/Files.cs` ya admite las dos terminaciones.
-
-- **`windows/Files.cs`**: que guardar proponga `.nodra` (`DefaultExt` y el orden del filtro). Los `.json` se siguen abriendo y guardando con su nombre.
-- **`src/services/files.ts`** y `ExportDialog.tsx`: la descarga del proyecto también termina en `.nodra`.
-- **`windows/Setup.wxs`**: asocia `.nodra` con `ProgId`, `Extension` y `Verb` dentro del componente `Editor`, con el icono del programa. No asocies `.json`: es de todos.
-- **`windows/Nodra.cs`**: `Main` recibe la ruta. Si ya hay una ventana abierta, `ShowOther` tiene que pasársela; hoy solo la trae delante. Usa `WM_COPYDATA` o una tubería con nombre propia de la sesión del usuario, y valida que sea un archivo existente con una de las dos terminaciones.
-- **`windows/Bridge.cs`** y **`src/state/session.ts`**: un suceso `open-file` con `{ name, text, file }`, igual que lo que devuelve `open`. En la página basta con llamar a `openText`. Ojo con la llegada antes de que la página esté lista: guárdalo y envíalo cuando pida el primer mensaje.
-
-**Hecho cuando** `tests/windows/windows.cjs` abre un `.nodra` pasado como argumento, con el programa cerrado y con el programa abierto, y la página sigue sin conocer la ruta.
-
-## 3. Registro de errores
-
-Si algo falla en el equipo de otra persona, hoy no queda rastro.
-
-- **`windows/`**: un `Log.cs` pequeño que escriba en `%LOCALAPPDATA%\NODRA\registro.txt`, con fecha y versión, y que se recorte a unos 200 KB. Apunta las excepciones sin atrapar (`Application.ThreadException`, `AppDomain.UnhandledException`) y los reinicios de la vista (`Restart`).
-- **`src/services/host.ts`**: una acción `log` para los errores de la página (`error`, `unhandledrejection` y `ErrorBoundary`).
-- **Menú Ayuda**: «Copiar datos para pedir ayuda», con versión, Windows, WebView2 y las últimas líneas.
-
-**Cuidado:** nada de rutas completas, textos ni nombres de los proyectos. Que se pueda pegar en público sin pensarlo.
-
-## 4. Firma digital
+## 2. Firma digital
 
 Quita los avisos de Windows y del antivirus con el tiempo, y es lo que más confianza da a quien se lo descarga.
 
@@ -69,7 +49,7 @@ Recomendación: solicitar SignPath. NODRA es MIT, público y ya se compila en Gi
 - La clave nunca entra en el repositorio.
 - Una firma nueva no quita los avisos el primer día: SmartScreen da confianza según las descargas.
 
-## 5. Avisar de una versión nueva
+## 3. Avisar de una versión nueva
 
 **Decisión pendiente:** si se comprueba sola o solo cuando se pide. El README promete que nada sale del equipo, así que lo prudente es un interruptor en el menú Ayuda, apagado al principio, y la opción «Buscar una versión nueva».
 
@@ -77,13 +57,13 @@ Recomendación: solicitar SignPath. NODRA es MIT, público y ya se compila en Gi
 - Si hay una nueva, un aviso discreto con un botón que abra la página de versiones en el navegador. Es una dirección fija en el código, no la que llegue en la respuesta.
 - Descargar e instalar sola queda para cuando haya firma: sin ella no se puede comprobar de quién es el archivo.
 
-## 6. Modo Proyecto: lo que queda
+## 4. Modo Proyecto: lo que queda
 
 Los `<style module>` de un componente no se escriben, porque sus nombres cambian al compilar.
 
 **Cuidado:** no amplíes la lista `Allowed` ni los tipos de archivo que se escriben sin una razón que quepa en una frase.
 
-## 7. Capturas: lo que aún se resiste
+## 5. Capturas: lo que aún se resiste
 
 La medida es `node tests/detector/medir.cjs`. Punto de partida, en elementos bien reconocidos: 1207 de 1228 en `ajuste` y 333 de 350 en `control` (1225 y 335 con los textos que lee Windows), a unos 60 ms por captura. Un cambio vale si esas cifras no bajan, no tarda más y `tests/ui/separate.cjs` sigue pasando.
 
@@ -95,14 +75,14 @@ Por orden de utilidad:
 
 En el navegador no hay lector de textos, así que los que están encima de una foto no se separan. Es un límite conocido, no un fallo.
 
-## 9. Dependencias que quedan sin subir
+## 6. Dependencias que quedan sin subir
 
 Vite ya está en la 8. Estas dos se miraron y se dejaron:
 
 - `typescript` 7: `typescript-eslint` solo admite hasta la 6.0, así que `npm run lint` dejaría de funcionar. Probar cuando la admita.
 - `lucide-react` 1: compila sin cambios, pero el HTML crece 6 KB y no aporta nada que se use.
 
-## 10. Accesibilidad: lo que falta
+## 7. Accesibilidad: lo que falta
 
 Falta recorrer con el Narrador de Windows las tareas principales (importar, crear capas, cambiar un color, guardar): las pruebas comprueban que cada control tiene nombre, no cómo suena.
 
