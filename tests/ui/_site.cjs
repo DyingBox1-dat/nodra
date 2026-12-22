@@ -11,7 +11,7 @@ const HTML = `<!doctype html><html lang="es"><title>Tienda de prueba</title>
 <div class="acciones"><button class="btn btn-primary">Guardar</button><button class="btn">Cancelar</button></div>
 <p class="_aviso_1x2y3_2">Faltan datos</p></main>
 <footer class="pie" data-v-7ba5bd90>Pie de la tienda</footer>
-<p class="sello">Envío gratis</p>`;
+<p class="sello p-4 text-sm">Envío gratis</p>`;
 const BASE = `/* Colores de la tienda */
 :root {
   --accent: #7c3aed; /* morado */

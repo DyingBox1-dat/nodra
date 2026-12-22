@@ -39,7 +39,7 @@ Solo en el programa de Windows.
 3. Cambia colores, letras, espacios o tamaños. Se ve al momento y nada toca tus archivos todavía. Un aviso indica a cuántos elementos afecta cada regla.
 4. **Ver las líneas que cambian** enseña la diferencia antes de guardar. Al guardar solo se tocan esas líneas, en los archivos CSS o dentro del `<style>` de un componente de Vue, Svelte o Astro, y la versión anterior queda en `%LOCALAPPDATA%\NODRA\Copias`.
 
-Lo que no se puede guardar en un archivo CSS (cambiar un único elemento, por ejemplo, o dejar una nota) se reúne en un encargo para que lo aplique Claude Code. Si tus estilos los genera Sass o Less y hay mapa de origen, NODRA te dice en qué línea están escritos y no toca el CSS generado.
+Lo que no se puede guardar en un archivo CSS (cambiar un único elemento, por ejemplo, o dejar una nota) se reúne en un encargo para que lo aplique Claude Code. Si tus estilos los genera Sass o Less y hay mapa de origen, NODRA te dice en qué línea están escritos y no toca el CSS generado. Y si usas Tailwind, el encargo traduce cada cambio a sus clases («cambia `p-4` por `p-6`»).
 
 NODRA solo abre webs de este equipo y de la carpeta que has elegido solo escribe estilos: archivos `.css` y, en los componentes `.vue`, `.svelte` y `.astro`, lo que va dentro de `<style>`.
 

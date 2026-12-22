@@ -268,6 +268,7 @@ export interface PageElement {
   nodeId: number;
   selector: string;
   name: string;
+  classes: string[];
   text: string;
   html: string;
   /** Los elementos que lo contienen, de fuera adentro. */
@@ -336,6 +337,7 @@ export async function readElement(nodeId: number): Promise<PageElement | null> {
     nodeId,
     selector: selectorOf(node),
     name: nameOf(node),
+    classes: (node.attributes.class ?? '').split(/\s+/).filter(Boolean),
     text: text.length > 60 ? text.slice(0, 57) + '…' : text,
     html: opening.length > 400 ? opening.slice(0, 397) + '…' : opening,
     parents,

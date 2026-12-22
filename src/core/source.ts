@@ -14,6 +14,7 @@ import {
   type Rule,
 } from './css';
 import type { Origin } from './sourcemap';
+import { tailwindHint } from './tailwind';
 
 /**
  * Un archivo con estilos. Los cambios se cuentan desde `base`; `disk` es lo que hay guardado.
@@ -445,6 +446,8 @@ export interface ElementInfo {
   selector: string;
   /** Dónde están escritos sus estilos cuando los genera Sass o Less. */
   sources?: string[];
+  /** Sus clases, por si son de Tailwind. */
+  classes?: string[];
 }
 /** Lo que no se puede escribir en un archivo de estilos, por elemento. */
 export interface Asked {
@@ -498,7 +501,7 @@ export function webBrief(
   const parts = [`# Cambios en ${project || 'la web'}`, `Vistos en ${url}.`];
   if (requests.length || displaced.length) {
     parts.push('## Por hacer');
-    requests.forEach(({ label, html, page, selector, sources, rule, note }, i) => {
+    requests.forEach(({ label, html, page, selector, sources, classes = [], rule, note }, i) => {
       parts.push(
         [
           `${i + 1}. **${label}**`,
@@ -507,7 +510,10 @@ export function webBrief(
           ...(html
             ? ['   - Su HTML empieza así:', '', '     ```html', `     ${html}`, '     ```', '']
             : []),
-          ...(rule?.changes ?? []).map(({ name, to }) => `   - ${order({ name, value: to })}`),
+          ...(rule?.changes ?? []).map(({ name, to }) => {
+            const hint = tailwindHint(classes, name, to);
+            return `   - ${order({ name, value: to })}${hint ? ` En Tailwind, ${hint}.` : ''}`;
+          }),
           ...(note ? [`   - ${note.replace(/\s*\n\s*/g, ' ')}`] : []),
         ].join('\n')
       );

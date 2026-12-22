@@ -81,8 +81,7 @@ Recomendación: solicitar SignPath. NODRA es MIT, público y ya se compila en Gi
 
 Hoy se editan archivos `.css` (también CSS Modules) y los `<style>` en CSS de los componentes `.vue`, `.svelte` y `.astro`. Quedan sin escribir los `<style module>`, porque sus nombres cambian al compilar. Por orden de utilidad:
 
-1. **Tailwind**: el estilo está en las clases del HTML. Lo útil es que el encargo traduzca el cambio («de `p-4` a `p-6`») con el tamaño más cercano de su escala.
-2. **`https://localhost`** con certificado propio: WebView2 lo rechaza. Acéptalo solo para este equipo con `ServerCertificateErrorDetected`, comprobando la dirección con `IsLocal`.
+1. **`https://localhost`** con certificado propio: WebView2 lo rechaza. Acéptalo solo para este equipo con `ServerCertificateErrorDetected`, comprobando la dirección con `IsLocal`.
 
 **Cuidado:** no amplíes la lista `Allowed` ni los tipos de archivo que se escriben sin una razón que quepa en una frase.
 

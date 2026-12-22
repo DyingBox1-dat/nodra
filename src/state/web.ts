@@ -504,7 +504,7 @@ export function change(ref: RuleRef, changes: Edit[]) {
 /** Guarda cómo era el elemento la primera vez que se cambia o se anota algo en él. */
 function keepElement(element: Chosen) {
   const { files, elements } = web.get();
-  const { name, text, html, page: at, selector, inline, rules } = element;
+  const { name, classes, text, html, page: at, selector, inline, rules } = element;
   const sources = rules.flatMap(({ selector: own, compiled }) =>
     compiled ? [`\`${own}\` en \`${compiled.source}\`, línea ${compiled.line}`] : []
   );
@@ -515,7 +515,7 @@ function keepElement(element: Chosen) {
   web.set({
     elements: elements[id]
       ? elements
-      : { ...elements, [id]: { label, html, page: at, selector, sources } },
+      : { ...elements, [id]: { label, html, page: at, selector, sources, classes } },
     files: ruleOf(files, ref)
       ? files
       : { ...files, [ref.path]: sourceFile(`${base}${selector} { ${inline} }\n`) },
