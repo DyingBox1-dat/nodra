@@ -95,9 +95,12 @@ Por orden de utilidad:
 
 En el navegador no hay lector de textos, así que los que están encima de una foto no se separan. Es un límite conocido, no un fallo.
 
-## 9. Dependencias que han cambiado de versión mayor
+## 9. Dependencias que quedan sin subir
 
-De una en una, con `npm test`, `npm run perf` y el tamaño del HTML antes y después: `vite` 8 con `@vitejs/plugin-react` 6, `typescript` 7 y `lucide-react` 1. Lee sus notas de cambios. Si una no aporta nada y obliga a tocar mucho, déjala anotada y sigue.
+Vite ya está en la 8. Estas dos se miraron y se dejaron:
+
+- `typescript` 7: `typescript-eslint` solo admite hasta la 6.0, así que `npm run lint` dejaría de funcionar. Probar cuando la admita.
+- `lucide-react` 1: compila sin cambios, pero el HTML crece 6 KB y no aporta nada que se use.
 
 ## 10. Repaso de accesibilidad
 
