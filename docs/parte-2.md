@@ -16,22 +16,7 @@ Tres avisos del equipo en el que se trabaja:
 - El antivirus analiza cada `NODRA.exe` recién compilado, porque no está firmado. Déjale terminar. No lo desactives, no añadas excepciones y junta cambios antes de recompilar.
 - En `tests/windows` se maneja la ventana de verdad. Mientras corre, no hay que tocar el ratón.
 
-## 1. Publicar la 2.9
-
-**Decisión pendiente:** cuándo publicarla.
-
-- Compila con `npm run build:windows` y pasa `npm run test:windows`.
-- Actualiza `docs/novedades.md` si se añadió algo después.
-- En el repositorio solo está el HTML de la versión actual. Si `NODRA-v2.8.html` sigue ahí, quítalo con `git rm --cached`, que conserva el archivo en el equipo.
-- Nadie usa ya `preview/extra2.css`, `preview/portable.css`, `src/assets/nodra-icon.png` ni `src/assets/nodra-favicon.png`. Pregunta antes de quitarlos.
-- Crea la etiqueta `v2.9` y una versión en GitHub con el MSI, el HTML y la huella SHA-256 del MSI en el texto. Mira la 2.8 como modelo.
-- `.github/workflows/comprobar.yml` pasa las pruebas en cada subida. Comprueba que la primera ejecución sale en verde: se escribió sin poder probarla en GitHub.
-
-- Al instalarla, comprueba que un doble clic en un `.nodra` abre NODRA. Las pruebas entregan el archivo al programa, pero no instalan nada.
-
-**Hecho cuando** el enlace «página de versiones» del README descarga la 2.9 y se instala encima de la 2.8 sin perder proyectos.
-
-## 2. Firma digital
+## 1. Firma digital
 
 Quita los avisos de Windows y del antivirus con el tiempo, y es lo que más confianza da a quien se lo descarga.
 
@@ -49,7 +34,7 @@ Recomendación: solicitar SignPath. NODRA es MIT, público y ya se compila en Gi
 - La clave nunca entra en el repositorio.
 - Una firma nueva no quita los avisos el primer día: SmartScreen da confianza según las descargas.
 
-## 3. Avisar de una versión nueva
+## 2. Avisar de una versión nueva
 
 **Decisión pendiente:** si se comprueba sola o solo cuando se pide. El README promete que nada sale del equipo, así que lo prudente es un interruptor en el menú Ayuda, apagado al principio, y la opción «Buscar una versión nueva».
 
@@ -57,13 +42,13 @@ Recomendación: solicitar SignPath. NODRA es MIT, público y ya se compila en Gi
 - Si hay una nueva, un aviso discreto con un botón que abra la página de versiones en el navegador. Es una dirección fija en el código, no la que llegue en la respuesta.
 - Descargar e instalar sola queda para cuando haya firma: sin ella no se puede comprobar de quién es el archivo.
 
-## 4. Modo Proyecto: lo que queda
+## 3. Modo Proyecto: lo que queda
 
 Los `<style module>` de un componente no se escriben, porque sus nombres cambian al compilar.
 
 **Cuidado:** no amplíes la lista `Allowed` ni los tipos de archivo que se escriben sin una razón que quepa en una frase.
 
-## 5. Capturas: lo que aún se resiste
+## 4. Capturas: lo que aún se resiste
 
 La medida es `node tests/detector/medir.cjs`. Punto de partida, en elementos bien reconocidos: 1207 de 1228 en `ajuste` y 333 de 350 en `control` (1225 y 335 con los textos que lee Windows), a unos 60 ms por captura. Un cambio vale si esas cifras no bajan, no tarda más y `tests/ui/separate.cjs` sigue pasando.
 
@@ -77,16 +62,23 @@ En un equipo que dibuja las letras más gruesas (le pasa al servidor de GitHub),
 
 En el navegador no hay lector de textos, así que los que están encima de una foto no se separan. Es un límite conocido, no un fallo.
 
-## 6. Dependencias que quedan sin subir
+## 5. Dependencias que quedan sin subir
 
 Vite ya está en la 8. Estas dos se miraron y se dejaron:
 
 - `typescript` 7: `typescript-eslint` solo admite hasta la 6.0, así que `npm run lint` dejaría de funcionar. Probar cuando la admita.
 - `lucide-react` 1: compila sin cambios, pero el HTML crece 6 KB y no aporta nada que se use.
 
-## 7. Accesibilidad: lo que falta
+## 6. Accesibilidad: lo que falta
 
 Falta recorrer con el Narrador de Windows las tareas principales (importar, crear capas, cambiar un color, guardar): las pruebas comprueban que cada control tiene nombre, no cómo suena.
+
+## 7. Restos de la 2.9
+
+La 2.9 está publicada. Quedan dos cosas:
+
+- Al instalarla, comprobar que un doble clic en un `.nodra` abre NODRA. Las pruebas entregan el archivo al programa, pero no instalan nada.
+- Nadie usa ya `preview/extra2.css`, `preview/portable.css`, `src/assets/nodra-icon.png` ni `src/assets/nodra-favicon.png`. **Decisión pendiente:** si se quitan.
 
 ## Ideas para más adelante
 
