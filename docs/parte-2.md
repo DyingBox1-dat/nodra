@@ -73,6 +73,8 @@ Por orden de utilidad:
 2. **Sombras sobre una foto o un degradado, resplandores de color y anillos de foco.** Se quedan pintados en el fondo al mover la capa (`src/services/shadow.ts`).
 3. **Campos de fecha y zonas con borde discontinuo.** Salen como imagen.
 
+En un equipo que dibuja las letras más gruesas (le pasa al servidor de GitHub), un texto gris pequeño puede salir como seminegrita (`src/services/lettering.ts`; `tests/ui/lettering.cjs` lo deja pasar solo allí).
+
 En el navegador no hay lector de textos, así que los que están encima de una foto no se separan. Es un límite conocido, no un fallo.
 
 ## 6. Dependencias que quedan sin subir

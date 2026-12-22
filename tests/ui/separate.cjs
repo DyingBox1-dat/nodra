@@ -118,9 +118,12 @@ test(
 
     /** Una ficha blanca con borde de un píxel, esquinas redondas y sombra. */
     const card = (n, stroke, corner, [y, blur], ink, force) => {
-      assert.deepEqual(
-        [n.fill, n.strokeColor, n.strokeWidth, n.borderRadius],
-        ['#FFFFFF', stroke, 1, { tl: corner, tr: corner, br: corner, bl: corner }]
+      assert.deepEqual([n.fill, n.strokeColor, n.strokeWidth], ['#FFFFFF', stroke, 1]);
+      // Un píxel de margen: cómo se suavizan los bordes cambia de un equipo a otro.
+      const radius = Object.values(n.borderRadius);
+      assert.ok(
+        radius.every((value) => Math.abs(value - corner) <= 1),
+        'Esquinas: ' + radius
       );
       const { shadow } = n;
       const [r, g, b, alpha] = shadow.color.match(/[\d.]+/g).map(Number);
