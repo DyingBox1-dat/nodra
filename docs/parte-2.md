@@ -77,11 +77,9 @@ Recomendación: solicitar SignPath. NODRA es MIT, público y ya se compila en Gi
 - Si hay una nueva, un aviso discreto con un botón que abra la página de versiones en el navegador. Es una dirección fija en el código, no la que llegue en la respuesta.
 - Descargar e instalar sola queda para cuando haya firma: sin ella no se puede comprobar de quién es el archivo.
 
-## 6. Modo Proyecto: más tipos de web
+## 6. Modo Proyecto: lo que queda
 
-Hoy se editan archivos `.css` (también CSS Modules) y los `<style>` en CSS de los componentes `.vue`, `.svelte` y `.astro`. Quedan sin escribir los `<style module>`, porque sus nombres cambian al compilar. Por orden de utilidad:
-
-1. **`https://localhost`** con certificado propio: WebView2 lo rechaza. Acéptalo solo para este equipo con `ServerCertificateErrorDetected`, comprobando la dirección con `IsLocal`.
+Los `<style module>` de un componente no se escriben, porque sus nombres cambian al compilar.
 
 **Cuidado:** no amplíes la lista `Allowed` ni los tipos de archivo que se escriben sin una razón que quepa en una frase.
 

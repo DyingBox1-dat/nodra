@@ -174,6 +174,12 @@ internal sealed class WebProject
         };
         web.AddWebResourceRequestedFilter("https://" + FolderHost + "/*", CoreWebView2WebResourceContext.All);
         web.WebResourceRequested += (s, e) => { e.Response = Serve(e.Request.Uri); };
+        // Los servidores de desarrollo con https usan un certificado hecho en casa. Se acepta
+        // solo si la web es de este equipo.
+        web.ServerCertificateErrorDetected += (s, e) =>
+        {
+            if (IsLocal(e.RequestUri)) e.Action = CoreWebView2ServerCertificateErrorAction.AlwaysAllow;
+        };
         web.PermissionRequested += (s, e) => { e.State = CoreWebView2PermissionState.Deny; };
         web.DownloadStarting += (s, e) => { e.Cancel = true; };
         web.NewWindowRequested += (s, e) => { e.Handled = true; if (IsLocal(e.Uri)) web.Navigate(e.Uri); };

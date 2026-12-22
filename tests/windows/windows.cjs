@@ -4,6 +4,7 @@
 const { chromium } = require('playwright');
 const { spawn, execFileSync } = require('node:child_process');
 const fs = require('node:fs');
+const https = require('node:https');
 const os = require('node:os');
 const path = require('node:path');
 const assert = require('node:assert/strict');
@@ -16,6 +17,37 @@ process.chdir(root);
 fs.mkdirSync(results, { recursive: true });
 const temp = fs.mkdtempSync(path.join(results, 'win-'));
 const profile = path.join(temp, 'perfil');
+/** Una web con https y un certificado hecho en casa, como la de un servidor de desarrollo. */
+async function secureSite() {
+  const [key, cert] = ['clave.pem', 'certificado.pem'].map((name) => path.join(temp, name));
+  // openssl viene con Git; el certificado solo vive en la carpeta de la prueba.
+  const openssl = path.join(process.env.ProgramFiles, 'Git/usr/bin/openssl.exe');
+  execFileSync(
+    fs.existsSync(openssl) ? openssl : 'openssl',
+    [
+      'req',
+      '-x509',
+      '-newkey',
+      'rsa:2048',
+      '-nodes',
+      '-days',
+      '1',
+      '-subj',
+      '/CN=localhost',
+    ].concat(['-keyout', key, '-out', cert]),
+    { stdio: 'ignore', windowsHide: true }
+  );
+  const server = https.createServer(
+    { key: fs.readFileSync(key), cert: fs.readFileSync(cert) },
+    (request, response) => {
+      response.setHeader('Content-Type', 'text/html; charset=utf-8');
+      response.end('<!doctype html><title>Web segura</title>Hola');
+    }
+  );
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  server.unref();
+  return `https://localhost:${server.address().port}/`;
+}
 const PARTS = [
   'NODRA.exe',
   'WebView2Loader.dll',
@@ -398,6 +430,13 @@ const saveTitle = 'Guardar proyecto NODRA';
     assert.match(refused.error, /solo cambia sus estilos/);
     assert.deepEqual(fs.readFileSync(component), bytes(teal));
     await page.getByRole('button', { name: 'Cerrar tienda' }).click();
+
+    // Un servidor de desarrollo con https y certificado propio se abre igual.
+    const secure = await secureSite();
+    const secureView = context.waitForEvent('page');
+    await page.getByLabel('Otra dirección de este equipo').fill(secure);
+    await key('Enter');
+    await (await secureView).waitForFunction(() => document.title === 'Web segura');
   });
 
   const input = '[data-geometry="input"]';
