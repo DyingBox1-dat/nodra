@@ -38,7 +38,11 @@ test(
     await connectWindows(page, {
       'read-text': ({ image }) => {
         sent.push(image);
-        return { lines: LINES };
+        // Como hace Windows a veces, la primera vez se salta el texto de un botón.
+        const skipped = (text) => text === 'Confirmar';
+        if (sent.length === 1) return { lines: LINES.filter(({ text }) => !skipped(text)) };
+        // La segunda solo van los botones sin texto, recortados y juntos.
+        return { lines: [line(36, 32, 13, ['Confirmar', 70])] };
       },
     });
     await page.goto(appUrl);
@@ -49,6 +53,8 @@ test(
     const rows = page.locator('[data-testid^="region-row-"]');
     await rows.filter({ hasText: 'Confirmar' }).waitFor();
     assert.match(sent[0], /^data:image\/png/);
+    // A lo que se quedó sin texto se le pide otra vez, todo junto y en una sola llamada.
+    assert.equal(sent.length, 2);
     for (const { text } of LINES) assert.equal(await rows.filter({ hasText: text }).count(), 1);
     // Con otros límites se lee otra cosa.
     await rows.filter({ hasText: 'Descripción del contrato' }).click();

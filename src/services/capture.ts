@@ -5,6 +5,7 @@ import {
   bottom,
   contrast,
   floatsAbove,
+  fromSheet,
   grow,
   inside,
   labels,
@@ -12,6 +13,7 @@ import {
   parentRegion,
   rgb,
   right,
+  sheetOf,
   type Picture,
   type ReadLine,
   type Region,
@@ -59,6 +61,28 @@ export async function decodeImage(url: string) {
   return img;
 }
 
+async function readLines(image: string): Promise<ReadLine[]> {
+  try {
+    return (await host<{ lines: ReadLine[] }>('read-text', { image })).lines;
+  } catch {
+    // Sin textos se puede trabajar igual: solo faltan las sugerencias.
+    return [];
+  }
+}
+/** Lo que les falta a los controles que se han quedado sin texto. */
+async function readAgain(img: HTMLImageElement, regions: Region[]) {
+  const sheet = sheetOf(regions);
+  if (!desktop || !sheet.slots.length) return [];
+  const ctx = surface(sheet.width, sheet.height);
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, sheet.width, sheet.height);
+  for (const { from, top } of sheet.slots) {
+    const { x, y, width, height } = from;
+    ctx.drawImage(img, x, y, width, height, sheet.margin, top, width, height);
+  }
+  return fromSheet(await readLines(ctx.canvas.toDataURL()), sheet);
+}
+
 /** Textos de la captura, que lee Windows. En el navegador no hay lector. */
 async function readText(img: HTMLImageElement): Promise<ReadLine[]> {
   if (!desktop) return [];
@@ -69,12 +93,7 @@ async function readText(img: HTMLImageElement): Promise<ReadLine[]> {
     ctx.drawImage(img, 0, 0);
     image = ctx.canvas.toDataURL();
   }
-  try {
-    return (await host<{ lines: ReadLine[] }>('read-text', { image })).lines;
-  } catch {
-    // Sin textos se puede trabajar igual: solo faltan las sugerencias.
-    return [];
-  }
+  return readLines(image);
 }
 
 export async function analyze(capture: CapturedScreenshot, signal: AbortSignal) {
@@ -115,6 +134,9 @@ export async function analyze(capture: CapturedScreenshot, signal: AbortSignal) 
   });
   const lines = await reading;
   signal.throwIfAborted();
+  const again = await readAgain(img, applyText(regions, lines));
+  signal.throwIfAborted();
+  if (again.length) lines.push(...again);
   return { img, lines, regions: applyText(regions, lines) };
 }
 

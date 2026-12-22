@@ -12,7 +12,7 @@ La mayor puesta al día hasta ahora. Los proyectos de versiones anteriores se ab
 - Las fichas, los botones y los campos salen como formas de verdad: color, degradado, borde, esquinas y sombra se pueden cambiar uno a uno. Al mover una ficha, su sombra y su contenido van con ella.
 - El hueco que queda debajo sale limpio, también con capturas guardadas en JPEG.
 - La lista de la revisión pone cada cosa debajo de la ficha que la contiene.
-- El programa de Windows lee los textos de la captura: las capas se llaman por lo que pone en ellas y puedes convertirlas en texto editable.
+- El programa de Windows lee los textos de la captura, y vuelve a mirar ampliados los botones y campos en los que no ha visto nada: las capas se llaman por lo que pone en ellas y puedes convertirlas en texto editable.
 - Al convertir un texto, conserva su letra, su tamaño, su color y su sitio: no se mueve al empezar a escribir.
 - El encargo para Claude Code describe todos los cambios, también los de capas nuevas, quitadas o agrupadas, y lleva las imágenes de antes y después.
 

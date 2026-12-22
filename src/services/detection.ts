@@ -11,3 +11,4 @@ export {
 } from './detection/pixels';
 export { detect } from './detection/detect';
 export { applyText, textIn, type ReadLine } from './detection/text';
+export { fromSheet, sheetOf, type Sheet } from './detection/sheet';
