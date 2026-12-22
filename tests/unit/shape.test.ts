@@ -32,6 +32,14 @@ describe('forma de una caja', () => {
     });
   });
 
+  it('las esquinas de una ficha blanca sobre un fondo casi blanco también se miden', () => {
+    for (const paper of [0xfafafa, 0xfcfcfd]) {
+      const s = new Screen(300, 200, paper).smooth(20, 20, 240, 140, 0xffffff, [12, 12, 12, 12]);
+      const shape = readShape(s.image, { x: 20, y: 20, width: 240, height: 140 });
+      expect(shape).toMatchObject({ fill: 0xffffff, radius: all(12) });
+    }
+  });
+
   it('mide el borde y las esquinas aunque una sombra los confunda por fuera', () => {
     // Una sombra con casi el mismo tono que el borde, y más oscura por abajo.
     const s = new Screen(300, 200, (_, y) => (y < 80 ? 0xeaebed : 0xdadbdd))

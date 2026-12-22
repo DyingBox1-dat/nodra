@@ -499,10 +499,15 @@ export function readShape(image: Picture, r: Rect, inner: Rect[] = [], loose = f
   /* Las esquinas. Cada fila que no llega al borde dice por dónde pasa el arco. */
   const limit = Math.min(96, Math.floor(short / 2));
   /** El primer color seguido que hay en una fila al pasar la esquina. */
-  function solidAt(row: (i: number) => number, outside: number) {
+  function solidAt(row: (i: number) => number, outside: number, step: number) {
+    const same = (step * 2) / 3;
     for (let i = 2; i < limit; i++) {
       const a = row(i - 2);
-      if (contrast(a, outside) >= 9 && contrast(a, row(i - 1)) <= 6 && contrast(a, row(i)) <= 6)
+      if (
+        contrast(a, outside) >= step &&
+        contrast(a, row(i - 1)) <= same &&
+        contrast(a, row(i)) <= same
+      )
         return a;
     }
     return row(limit - 1);
@@ -518,12 +523,16 @@ export function readShape(image: Picture, r: Rect, inner: Rect[] = [], loose = f
     const at = (i: number, j: number) =>
       rows ? pick(image, cx + i * dx, cy + j * dy) : pick(image, cx + j * dx, cy + i * dy);
     const within = edge && !gradient ? arc(innerRun(at)) : -1;
-    const radius = within > 2 ? within + edge : arc(outerRun(at, drawn));
+    // Una ficha blanca sobre casi blanco apenas se distingue: se mira con más cuidado.
+    const ground = pick(image, cx - 3 * dx, cy - 3 * dy);
+    const step =
+      edge || gradient || ground < 0 ? 9 : Math.max(2, Math.min(9, 0.7 * contrast(fill, ground)));
+    const radius = within > 2 ? within + edge : arc(outerRun(at, drawn, step));
     // Casi media altura es una píldora.
     if (radius >= 0) return radius > 0.88 * (short / 2) - 0.5 ? short / 2 : radius;
     // Si la misma punta tiene el color de la caja, es recta.
     const own = edge ? stroke : gradient ? toColor(gradient.at(cx, cy)) : fill;
-    return contrast(pick(image, cx, cy), own) < 9 ? 0 : -1;
+    return contrast(pick(image, cx, cy), own) < step ? 0 : -1;
   }
   /** El color a tantos pasos del lado y de la esquina. */
   type At = (i: number, j: number) => number;
@@ -538,10 +547,10 @@ export function readShape(image: Picture, r: Rect, inner: Rect[] = [], loose = f
     };
   }
   /** Lo que falta en una fila para llegar a la caja, o -1 si no se distingue de lo de fuera. */
-  const outerRun = (at: At, drawn: number) => (j: number) => {
+  const outerRun = (at: At, drawn: number, step: number) => (j: number) => {
     const outside = at(-2, j);
-    const solid = drawn >= 0 ? drawn : solidAt((i) => at(i, j), outside);
-    if (outside < 0 || solid < 0 || contrast(outside, solid) < 9) return -1;
+    const solid = drawn >= 0 ? drawn : solidAt((i) => at(i, j), outside, step);
+    if (outside < 0 || solid < 0 || contrast(outside, solid) < step) return -1;
     const cover = change(outside, solid);
     let [run, best] = [0, 0];
     for (let i = 0; i < limit; i++) {

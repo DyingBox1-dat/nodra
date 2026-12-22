@@ -10,6 +10,7 @@ La mayor puesta al día hasta ahora. Los proyectos de versiones anteriores se ab
 
 - Reconoce mucho mejor lo que hay en una pantalla. En 21 pantallas de prueba, a dos tamaños, acierta 1540 de 1578 elementos; la 2.8 acertaba 738.
 - Las fichas, los botones y los campos salen como formas de verdad: color, degradado, borde, esquinas y sombra se pueden cambiar uno a uno. Al mover una ficha, su sombra y su contenido van con ella.
+- Las fichas blancas sobre un fondo casi blanco conservan sus esquinas redondeadas.
 - El hueco que queda debajo sale limpio, también con capturas guardadas en JPEG.
 - La lista de la revisión pone cada cosa debajo de la ficha que la contiene.
 - El programa de Windows lee los textos de la captura, y vuelve a mirar ampliados los botones y campos en los que no ha visto nada: las capas se llaman por lo que pone en ellas y puedes convertirlas en texto editable.

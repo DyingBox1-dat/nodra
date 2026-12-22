@@ -90,9 +90,8 @@ La medida es `node tests/detector/medir.cjs`. Punto de partida, en elementos bie
 Por orden de utilidad:
 
 1. **Degradados de tres colores o más.** Hoy se quedan como imagen. Una capa guarda dos colores y un ángulo (`src/types/editor.ts`); ampliar eso toca `src/core/view.ts`, el panel de relleno y los proyectos guardados, que deben seguir abriéndose.
-2. **Fichas blancas sin borde sobre un fondo casi blanco**, con una sombra mínima: las esquinas de arriba pueden salir rectas o con un píxel de más (`src/services/shape.ts`).
-3. **Sombras sobre una foto o un degradado, resplandores de color y anillos de foco.** Se quedan pintados en el fondo al mover la capa (`src/services/shadow.ts`).
-4. **Campos de fecha y zonas con borde discontinuo.** Salen como imagen.
+2. **Sombras sobre una foto o un degradado, resplandores de color y anillos de foco.** Se quedan pintados en el fondo al mover la capa (`src/services/shadow.ts`).
+3. **Campos de fecha y zonas con borde discontinuo.** Salen como imagen.
 
 En el navegador no hay lector de textos, así que los que están encima de una foto no se separan. Es un límite conocido, no un fallo.
 
