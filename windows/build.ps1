@@ -1,4 +1,6 @@
 $ErrorActionPreference = 'Stop'
+# Llamado desde PowerShell 7 (como en GitHub) hereda sus módulos y se queda sin Get-FileHash.
+$env:PSModulePath = "$PSHOME\Modules;$env:PSModulePath"
 Set-Location (Split-Path $PSScriptRoot -Parent)
 $tools = Join-Path $PSScriptRoot '.tools'
 $out = Join-Path $PSScriptRoot 'build'

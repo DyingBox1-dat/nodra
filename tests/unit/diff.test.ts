@@ -52,7 +52,11 @@ describe('diferencias', () => {
     cases.forEach(([before, after], i) => {
       const name = `${i}.css`;
       writeFileSync(join(folder, name), before);
-      execFileSync('git', ['apply', '-'], { cwd: folder, input: patchOf(name, before, after) });
+      // Sin que mande la configuración del equipo: en Windows, Git suele cambiar los finales de línea.
+      execFileSync('git', ['-c', 'core.autocrlf=false', 'apply', '-'], {
+        cwd: folder,
+        input: patchOf(name, before, after),
+      });
       expect(readFileSync(join(folder, name), 'utf8')).toBe(after);
     });
     expect(patchOf('a.css', 'a', 'a')).toBe('');
