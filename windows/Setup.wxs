@@ -29,11 +29,10 @@
             <Component Id="Editor" Guid="1681DBE6-EB10-4C5D-9F4C-6FA96CEB550D" Win64="yes">
               <File Id="Exe" Source="windows\build\NODRA.exe"/>
               <!-- Los proyectos se abren con doble clic. Los .json no se tocan: los usan muchos programas. -->
-              <ProgId Id="NODRA.Project" Description="Proyecto de NODRA" Icon="Exe" IconIndex="0">
-                <Extension Id="nodra">
-                  <Verb Id="open" Command="Abrir" TargetFile="Exe" Argument="&quot;%1&quot;"/>
-                </Extension>
-              </ProgId>
+              <RegistryValue Root="HKCU" Key="Software\Classes\.nodra" Value="NODRA.Project" Type="string"/>
+              <RegistryValue Root="HKCU" Key="Software\Classes\NODRA.Project" Value="Proyecto de NODRA" Type="string"/>
+              <RegistryValue Root="HKCU" Key="Software\Classes\NODRA.Project\DefaultIcon" Value="&quot;[#Exe]&quot;,0" Type="string"/>
+              <RegistryValue Root="HKCU" Key="Software\Classes\NODRA.Project\shell\open\command" Value="&quot;[#Exe]&quot; &quot;%1&quot;" Type="string"/>
               <File Id="Core" Source="windows\build\Microsoft.Web.WebView2.Core.dll"/>
               <File Id="Forms" Source="windows\build\Microsoft.Web.WebView2.WinForms.dll"/>
               <File Id="Loader" Source="windows\build\WebView2Loader.dll"/>
