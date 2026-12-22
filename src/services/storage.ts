@@ -1,7 +1,7 @@
-import type { ProjectDocument, ProjectSummary } from '../types/editor';
+import type { CanvasNode, ProjectDocument, ProjectSummary } from '../types/editor';
 import { fingerprint } from '../core/fingerprint';
 import { countLayers } from '../core/layers';
-import { normalizeProject, swapImages, type LoadedProject } from '../core/project';
+import { createProject, normalizeProject, swapImages, type LoadedProject } from '../core/project';
 
 /**
  * Proyectos guardados en este equipo. Las imágenes van aparte y se escriben una
@@ -183,6 +183,70 @@ export async function deleteProject(id: string) {
   await finished(tx);
 }
 
+/* ---------------------------------------------------------------- Piezas --- */
+
+/** Una pieza guardada para usarla en cualquier proyecto. */
+export interface Piece {
+  id: string;
+  name: string;
+  node: CanvasNode;
+  thumbnail: string;
+  createdAt: number;
+}
+/*
+ * Van en «meta» y no en un almacén propio: así no cambia la versión de la base y una versión
+ * anterior de NODRA puede seguir abriendo los proyectos.
+ */
+const PIECE = 'pieza:';
+const pieces = () => IDBKeyRange.bound(PIECE, PIECE + '\uffff');
+
+export async function savePiece({ id, name, node, thumbnail, createdAt }: Piece) {
+  const db = await open();
+  const { row, images } = pack(createProject({ nodes: [node] }));
+  const tx = db.transaction(['meta', 'images'], 'readwrite');
+  putImages(tx, images);
+  tx.objectStore('meta').put({
+    id: PIECE + id,
+    name,
+    thumbnail,
+    createdAt,
+    nodes: row.nodes,
+    images: row.images,
+  });
+  await finished(tx);
+  remember(images);
+}
+/** Las más nuevas primero. Una que no se pueda leer no esconde las demás. */
+export async function listPieces() {
+  const db = await open();
+  const tx = db.transaction(['meta', 'images']);
+  const rows = (await wait(tx.objectStore('meta').getAll(pieces()))) as Rows[];
+  const found: Piece[] = [];
+  for (const row of await Promise.all(rows.map((row) => unpack(row, tx)))) {
+    try {
+      const { project } = normalizeProject(row);
+      const { id, name, thumbnail, createdAt } = row as unknown as Piece;
+      if (project.nodes[0])
+        found.push({
+          id: id.slice(PIECE.length),
+          name,
+          thumbnail,
+          createdAt,
+          node: project.nodes[0],
+        });
+    } catch {
+      /* Dañada: se queda guardada, sin enseñarse. */
+    }
+  }
+  return found.sort((a, b) => b.createdAt - a.createdAt);
+}
+export async function deletePiece(id: string) {
+  const db = await open();
+  const tx = db.transaction('meta', 'readwrite');
+  tx.objectStore('meta').delete(PIECE + id);
+  await finished(tx);
+}
+
 /* ---------------------------------------------------------- Recuperación --- */
 
 /** Un proyecto con cambios sin guardar. */
@@ -279,12 +343,12 @@ export async function writeDrafts(changed: Draft[], removed: string[]) {
 
 /* --------------------------------------------------------- Mantenimiento --- */
 
-/** Borra las imágenes que ya no usa ningún proyecto ni borrador. */
+/** Borra las imágenes que ya no usa ningún proyecto, borrador ni pieza. */
 export async function cleanImages() {
   const db = await open();
-  const tx = db.transaction(['projects', 'drafts', 'images'], 'readwrite');
+  const tx = db.transaction(['projects', 'drafts', 'meta', 'images'], 'readwrite');
   const used = new Set<string>();
-  for (const name of ['projects', 'drafts'])
+  for (const name of ['projects', 'drafts', 'meta'])
     for (const row of (await wait(tx.objectStore(name).getAll())) as Stored[])
       for (const id of row.images ?? []) used.add(id);
   const store = tx.objectStore('images');

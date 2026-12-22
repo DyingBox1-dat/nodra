@@ -4,6 +4,7 @@ import { actualSize, fitSelection, fitView, zoomBy } from '../canvas/camera';
 import { deselect, extractRegion } from '../canvas/gestures';
 import { canvas } from '../state/canvas';
 import { swapColors } from '../state/paint';
+import { keepPiece } from '../state/pieces';
 import { copyText } from '../services/files';
 import { desktop, host } from '../services/host';
 import { openFile, openSample, save, toggleRecovery } from '../state/session';
@@ -201,6 +202,14 @@ export const COMMANDS: Command[] = [
     needs: 'edit',
     enabled: unlocked,
     run: deleteSelection,
+  },
+  {
+    id: 'keep-piece',
+    label: 'Guardar en Mis piezas',
+    section: 'Edición',
+    needs: 'edit',
+    enabled: () => selectedIds().length === 1,
+    run: keepPiece,
   },
   {
     id: 'select-all',

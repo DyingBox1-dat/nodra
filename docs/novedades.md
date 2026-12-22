@@ -6,6 +6,8 @@ La mayor puesta al día hasta ahora. Los proyectos de versiones anteriores se ab
 
 **Conectar una web de verdad** (solo en Windows). El modo Proyecto abre la web que tienes en este equipo, te deja elegir cualquier elemento y cambiar sus estilos a la vista. Al guardar toca solo las líneas necesarias de tus archivos CSS, o del `<style>` de tus componentes de Vue, Svelte y Astro, y deja una copia de la versión anterior. Entiende también CSS Modules y los nombres que ponen al compilar Vue, Angular, Svelte y Astro, y si cambias un archivo con otro programa, lo tiene en cuenta. Con Sass o Less dice en qué línea está cada regla y lo pone en el encargo, sin tocar el CSS generado. Con Tailwind, el encargo dice qué clase cambiar por cuál. Abre también `https://localhost` con un certificado hecho en casa.
 
+**Mis piezas.** Guarda una capa o un grupo desde «Activos» o el menú Edición y úsalo en cualquier proyecto de este equipo.
+
 **Capturas**
 
 - Reconoce mucho mejor lo que hay en una pantalla. En 21 pantallas de prueba, a dos tamaños, acierta 1540 de 1578 elementos; la 2.8 acertaba 738.

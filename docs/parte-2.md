@@ -95,14 +95,6 @@ Por orden de utilidad:
 
 En el navegador no hay lector de textos, así que los que están encima de una foto no se separan. Es un límite conocido, no un fallo.
 
-## 8. Biblioteca de piezas entre proyectos
-
-«Activos» solo muestra lo del proyecto abierto. Permite guardar una pieza para usarla en cualquiera.
-
-- Un almacén nuevo en `src/services/storage.ts`, con las mismas imágenes compartidas que ya usan los proyectos. `cleanImages` tiene que contar las de las piezas o borrará las suyas.
-- `src/panels/AssetsPanel.tsx`: apartado «Mis piezas», con miniatura, nombre y eliminar.
-- Insertar copia la pieza con identificadores nuevos, como ya hace con los activos.
-
 ## 9. Dependencias que han cambiado de versión mayor
 
 De una en una, con `npm test`, `npm run perf` y el tamaño del HTML antes y después: `vite` 8 con `@vitejs/plugin-react` 6, `typescript` 7 y `lucide-react` 1. Lee sus notas de cambios. Si una no aporta nada y obliga a tocar mucho, déjala anotada y sigue.
