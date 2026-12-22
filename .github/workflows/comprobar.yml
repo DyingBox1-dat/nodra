@@ -1,0 +1,48 @@
+name: Comprobar
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  editor:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run test:unit
+      - run: npm run build
+      # Usa el Chrome que ya trae la máquina.
+      - run: npm run test:ui
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: imagenes-de-los-fallos
+          path: test-results/*.png
+          if-no-files-found: ignore
+
+  instalador:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build:windows
+      - uses: actions/upload-artifact@v7
+        with:
+          name: instalador
+          path: release/*.msi

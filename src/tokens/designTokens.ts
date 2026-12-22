@@ -1,45 +1,4 @@
-import type { AccentColorId, ResolutionPreset } from '../types/editor';
-
-export const DESIGN_TOKENS = {
-  studio: {
-    name: 'NODRA',
-    version: '0.2.8',
-  },
-  accent: {
-    primary: '#8B5CF6',
-    soft: '#A78BFA',
-    lightMode: '#7C3AED',
-    guide: '#EC4899',
-  },
-  dark: {
-    page: '#090A0C',
-    panel: '#121316',
-    topbar: '#0E0F12',
-    canvas: '#17181C',
-    code: '#0A0B0E',
-    dialogSample: '#1A1B20',
-    border: '#222328',
-    gridDot: '#2B2C33',
-    text: '#EDEDED',
-    textMuted: '#8E8E93',
-  },
-  light: {
-    page: '#F8F9FA',
-    panel: '#FFFFFF',
-    topbar: '#FFFFFF',
-    canvas: '#ECEFF2',
-    code: '#F4F5F7',
-    dialogSample: '#FFFFFF',
-    border: '#E4E4E7',
-    gridDot: '#CBD5E1',
-    text: '#18181B',
-    textMuted: '#71717A',
-  },
-  typography: {
-    fontSans: 'Geist Variable, -apple-system, BlinkMacSystemFont, sans-serif',
-    fontMono: 'Geist Mono Variable, JetBrains Mono, monospace',
-  },
-} as const;
+import type { AccentColorId, ResolutionPreset, ToolId, WorkspaceMode } from '../types/editor';
 
 export const ACCENT_PRESETS: {
   id: AccentColorId;
@@ -62,7 +21,7 @@ export const ACCENT_PRESETS: {
     label: 'Cian',
     dark: '#06B6D4',
     darkSoft: '#22D3EE',
-    light: '#0891B2',
+    light: '#0E7490',
     muted: 'rgba(6, 182, 212, 0.16)',
   },
   {
@@ -70,7 +29,7 @@ export const ACCENT_PRESETS: {
     label: 'Esmeralda',
     dark: '#10B981',
     darkSoft: '#34D399',
-    light: '#059669',
+    light: '#047857',
     muted: 'rgba(16, 185, 129, 0.16)',
   },
   {
@@ -78,7 +37,7 @@ export const ACCENT_PRESETS: {
     label: 'Ámbar',
     dark: '#F59E0B',
     darkSoft: '#FBBF24',
-    light: '#D97706',
+    light: '#B15208',
     muted: 'rgba(245, 158, 11, 0.16)',
   },
   {
@@ -86,63 +45,139 @@ export const ACCENT_PRESETS: {
     label: 'Rosa',
     dark: '#EC4899',
     darkSoft: '#F472B6',
-    light: '#DB2777',
+    light: '#BE185D',
     muted: 'rgba(236, 72, 153, 0.16)',
   },
 ];
 
 export const RESOLUTION_PRESETS: ResolutionPreset[] = [
-  { id: 'component-studio', label: 'Componente / Modal', width: 960, height: 760, category: 'UI' },
-  { id: 'desktop-1440', label: 'Escritorio 1440×900', width: 1440, height: 900, category: 'Web' },
-  { id: 'desktop-1280', label: 'Portátil 1280×800', width: 1280, height: 800, category: 'Web' },
-  { id: 'tablet-768', label: 'Tablet 768×1024', width: 768, height: 1024, category: 'Tablet' },
-  { id: 'mobile-390', label: 'Móvil 390×844', width: 390, height: 844, category: 'Móvil' },
+  { id: 'component-studio', label: 'Componente', width: 960, height: 760, category: 'Pieza' },
+  { id: 'desktop-1440', label: 'Escritorio', width: 1440, height: 900, category: 'Web' },
+  { id: 'desktop-1280', label: 'Portátil', width: 1280, height: 800, category: 'Web' },
+  { id: 'tablet-768', label: 'Tableta', width: 768, height: 1024, category: 'Tableta' },
+  { id: 'mobile-390', label: 'Móvil', width: 390, height: 844, category: 'Móvil' },
 ];
 
-export const WORKSPACE_MODES = [
+export const MODES: { id: WorkspaceMode; label: string; keys: string; title: string }[] = [
   {
-    id: 'captura' as const,
+    id: 'captura',
     label: 'Captura',
-    shortcut: '1',
-    description: 'Importar capturas, recortar, extraer paleta y reconstruir UI',
+    keys: '1',
+    title: 'Convertir una captura de pantalla en capas editables',
   },
   {
-    id: 'proyecto' as const,
+    id: 'proyecto',
     label: 'Proyecto',
-    shortcut: '2',
-    description: 'Explorador de archivos, diffs de código y modificaciones pendientes',
+    keys: '2',
+    title: 'Editar una web que tienes en este equipo',
   },
-  {
-    id: 'lienzo' as const,
-    label: 'Lienzo libre',
-    shortcut: '3',
-    description: 'Edición gráfica vectorial, componentes y prototipado libre',
-  },
+  { id: 'lienzo', label: 'Lienzo libre', keys: '3', title: 'Dibujar y componer desde cero' },
 ];
 
-export const TOOLBAR_TOOLS = [
-  { id: 'select' as const, shortcut: 'V', name: 'Seleccionar y Transformar' },
-  { id: 'extract' as const, shortcut:'M', name:'Recortar y extraer' },
-  { id: 'hand' as const, shortcut: 'H', name: 'Mano / Encuadre' },
-  { id: 'zoom' as const, shortcut: 'Z', name: 'Zoom' },
-  { id: 'text' as const, shortcut: 'T', name: 'Texto enriquecido' },
-  { id: 'rectangle' as const, shortcut: 'R', name: 'Rectángulo / Contenedor' },
-  { id: 'ellipse' as const, shortcut: 'O', name: 'Elipse / Avatar' },
-  { id: 'vector' as const, shortcut: 'P', name: 'Pluma vectorial' },
-  { id: 'brush' as const, shortcut: 'B', name: 'Pincel de boceto' },
-  { id: 'eraser' as const, shortcut: 'E', name: 'Borrador de trazo' },
-  { id: 'annotations' as const, shortcut: 'C', name: 'Anotaciones de desarrollo' },
-  { id: 'pipette' as const, shortcut: 'I', name: 'Cuentagotas' },
-  { id: 'matchColor' as const, shortcut: 'W', name: 'Seleccionar por color' },
-  { id: 'component' as const, shortcut: 'K', name: 'Crear Componente Reutilizable' },
+/** Herramientas en el orden de la barra. `group` separa las familias. */
+export const TOOLS: { id: ToolId; keys: string; name: string; group: number; hint: string }[] = [
+  {
+    id: 'select',
+    keys: 'V',
+    name: 'Seleccionar y mover',
+    group: 1,
+    hint: 'Clic para elegir, arrastra para mover, doble clic para escribir',
+  },
+  { id: 'hand', keys: 'H', name: 'Mano', group: 1, hint: 'Arrastra para desplazar el lienzo' },
+  {
+    id: 'zoom',
+    keys: 'Z',
+    name: 'Zoom',
+    group: 1,
+    hint: 'Clic para acercar, con Alt para alejar, o arrastra a los lados',
+  },
+  {
+    id: 'extract',
+    keys: 'M',
+    name: 'Recortar y extraer',
+    group: 2,
+    hint: 'Arrastra sobre la imagen y pulsa Cortar o Copiar',
+  },
+  {
+    id: 'matchColor',
+    keys: 'W',
+    name: 'Seleccionar por color',
+    group: 2,
+    hint: 'Clic en un relleno para elegir todas las capas de ese color',
+  },
+  {
+    id: 'pipette',
+    keys: 'I',
+    name: 'Cuentagotas',
+    group: 2,
+    hint: 'Clic en una capa para copiar su color a lo seleccionado',
+  },
+  {
+    id: 'rectangle',
+    keys: 'R',
+    name: 'Rectángulo',
+    group: 3,
+    hint: 'Clic o arrastra; con Mayús sale un cuadrado',
+  },
+  {
+    id: 'ellipse',
+    keys: 'O',
+    name: 'Elipse',
+    group: 3,
+    hint: 'Clic o arrastra; con Mayús sale un círculo',
+  },
+  { id: 'text', keys: 'T', name: 'Texto', group: 3, hint: 'Clic donde quieras escribir' },
+  {
+    id: 'component',
+    keys: 'K',
+    name: 'Componente reutilizable',
+    group: 3,
+    hint: 'Arrastra para crear una pieza que podrás insertar desde Activos',
+  },
+  {
+    id: 'vector',
+    keys: 'P',
+    name: 'Pluma',
+    group: 4,
+    hint: 'Clic en cada punto; doble clic o Intro para terminar',
+  },
+  {
+    id: 'brush',
+    keys: 'B',
+    name: 'Pincel',
+    group: 4,
+    hint: 'Arrastra para pintar; Alt y botón derecho cambian el grosor',
+  },
+  {
+    id: 'eraser',
+    keys: 'E',
+    name: 'Borrador de trazos',
+    group: 4,
+    hint: 'Arrastra sobre trazos o notas para quitarlos',
+  },
+  {
+    id: 'annotations',
+    keys: 'C',
+    name: 'Nota',
+    group: 4,
+    hint: 'Clic para dejar un comentario que no sale al exportar',
+  },
 ];
 
 export const FONT_FAMILIES = [
-  { value: 'Geist Variable', label: 'Geist Sans' },
+  { value: 'Geist Variable', label: 'Geist' },
   { value: 'Geist Mono Variable', label: 'Geist Mono' },
   { value: 'Inter, sans-serif', label: 'Inter' },
-  { value: 'system-ui, sans-serif', label: 'Sistema UI' },
-  { value: 'Georgia, serif', label: 'Georgia Serif' },
+  { value: 'Segoe UI, sans-serif', label: 'Segoe UI' },
+  { value: 'Roboto, sans-serif', label: 'Roboto' },
+  { value: 'Arial, sans-serif', label: 'Arial' },
+  { value: 'Calibri, sans-serif', label: 'Calibri' },
+  { value: 'Verdana, sans-serif', label: 'Verdana' },
+  { value: 'Tahoma, sans-serif', label: 'Tahoma' },
+  { value: 'system-ui, sans-serif', label: 'La del sistema' },
+  { value: 'Georgia, serif', label: 'Georgia' },
+  { value: 'Times New Roman, serif', label: 'Times New Roman' },
+  { value: 'Consolas, monospace', label: 'Consolas' },
 ];
 
 export const COLOR_SWATCHES = [

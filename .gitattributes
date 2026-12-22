@@ -1,0 +1,2 @@
+# Los mismos finales de línea en todos los equipos: si no, Prettier vería cambiado cada archivo.
+* text=auto eol=lf

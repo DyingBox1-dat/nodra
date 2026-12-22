@@ -1,33 +1,54 @@
 import type { CanvasNode, CapturedScreenshot, ProjectDocument } from '../types/editor';
 import Detector from './detect.worker?worker&inline';
 import {
+  applyText,
+  bottom,
   contrast,
-  cornerRadius,
-  overlap,
   floatsAbove,
-  detect,
-  dominant,
+  grow,
+  inside,
   labels,
+  overlap,
   parentRegion,
   rgb,
-  sampleRing,
+  right,
+  type Picture,
+  type ReadLine,
   type Region,
   type Rect,
 } from './detection';
-import { scene } from '../utils/geometry';
+import { desktop, host } from './host';
+import { createNode } from '../core/node';
+import { createProject } from '../core/project';
+import {
+  availableFamilies,
+  commonFamily,
+  channels,
+  guessSize,
+  inkColor,
+  matchLettering,
+  textSize,
+  type Ink,
+  type Lettering,
+} from './lettering';
+import { loadImage, surface } from './render';
+import {
+  around,
+  depth,
+  mend,
+  paperColor,
+  readShape,
+  removeMatte,
+  span,
+  square,
+  toColor,
+  type Hole,
+  type Shape,
+} from './shape';
+import { liftShadow, readShadow, shadowColor } from './shadow';
 
-export function surface(width: number, height: number) {
-  const c = document.createElement('canvas');
-  c.width = width;
-  c.height = height;
-  const ctx = c.getContext('2d', { willReadFrequently: true });
-  if (!ctx) throw Error('El navegador no pudo preparar el lienzo.');
-  return ctx;
-}
 export async function decodeImage(url: string) {
-  const img = new Image();
-  img.src = url;
-  await img.decode();
+  const img = await loadImage(url);
   if (
     !img.naturalWidth ||
     !img.naturalHeight ||
@@ -37,8 +58,28 @@ export async function decodeImage(url: string) {
     throw Error('Usa una imagen de hasta 24 megapíxeles y 16 384 px por lado.');
   return img;
 }
+
+/** Textos de la captura, que lee Windows. En el navegador no hay lector. */
+async function readText(img: HTMLImageElement): Promise<ReadLine[]> {
+  if (!desktop) return [];
+  let image = img.src;
+  // Windows no entiende todos los formatos que abre el navegador.
+  if (!/^data:image\/(png|jpeg)/.test(image)) {
+    const ctx = surface(img.naturalWidth, img.naturalHeight);
+    ctx.drawImage(img, 0, 0);
+    image = ctx.canvas.toDataURL();
+  }
+  try {
+    return (await host<{ lines: ReadLine[] }>('read-text', { image })).lines;
+  } catch {
+    // Sin textos se puede trabajar igual: solo faltan las sugerencias.
+    return [];
+  }
+}
+
 export async function analyze(capture: CapturedScreenshot, signal: AbortSignal) {
   const img = await decodeImage(capture.dataUrl);
+  const reading = readText(img);
   const width = img.naturalWidth,
     height = img.naturalHeight;
   const ratio = Math.min(1, Math.sqrt(4_000_000 / (width * height)));
@@ -50,13 +91,7 @@ export async function analyze(capture: CapturedScreenshot, signal: AbortSignal) 
   const image = ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height);
   signal.throwIfAborted();
   const regions = await new Promise<Region[]>((resolve, reject) => {
-    let worker: Worker;
-    try {
-      worker = new Detector();
-    } catch {
-      resolve(detect(image, width, height));
-      return;
-    }
+    const worker = new Detector();
     const stop = () => {
       worker.terminate();
       signal.removeEventListener('abort', cancel);
@@ -70,234 +105,452 @@ export async function analyze(capture: CapturedScreenshot, signal: AbortSignal) 
       stop();
       resolve(e.data);
     };
+    // Sin propuesta se puede seguir: las regiones se dibujan a mano.
     worker.onerror = (e) => {
-      e.preventDefault();
       stop();
-      resolve(detect(image, width, height));
+      console.error(e.message);
+      resolve([]);
     };
     worker.postMessage({ image, width, height });
   });
-  return { img, regions };
+  const lines = await reading;
+  signal.throwIfAborted();
+  return { img, lines, regions: applyText(regions, lines) };
 }
 
-export function layer(rect: Rect, name: string, type: CanvasNode['type']): CanvasNode {
-  return {
-    id: crypto.randomUUID(),
+/** Capa sin fondo ni márgenes en el sitio de una región. */
+const layer = ({ x, y, width, height }: Rect, name: string, type: CanvasNode['type']) =>
+  createNode(type, {
+    x,
+    y,
+    width,
+    height,
     name,
-    type,
-    componentType:
-      type === 'image'
-        ? 'Image'
-        : type === 'text'
-          ? 'Text'
-          : type === 'button'
-            ? 'Button'
-            : type === 'rectangle' || type === 'frame'
-              ? 'Frame'
-              : 'Input',
-    componentState: 'default',
-    visible: true,
-    locked: false,
-    x: rect.x,
-    y: rect.y,
-    width: rect.width,
-    height: rect.height,
-    rotation: 0,
-    aspectLocked: false,
-    layoutDirection: 'column',
-    layoutMode: 'none',
-    gap: 0,
-    padding: { top: 0, right: 0, bottom: 0, left: 0 },
-    radiusLinked: true,
-    borderRadius: { tl: 0, tr: 0, br: 0, bl: 0 },
-    fill: 'transparent',
-    fillType: 'solid',
-    fillAlpha: 0,
-    strokeColor: 'transparent',
-    strokeWidth: 0,
-    strokePosition: 'inside',
-    opacity: 100,
-    shadow: { x: 0, y: 0, blur: 0, spread: 0, color: 'transparent' },
-    backdropBlur: 0,
-    typography: {
-      fontFamily: 'Geist Variable',
-      fontWeight: '400',
-      fontSize: 14,
-      lineHeight: 1.2,
-      letterSpacing: 0,
-      textAlign: type === 'button' ? 'center' : 'left',
-    },
-  };
+    typography: { fontSize: 14, lineHeight: 1.2, textAlign: type === 'button' ? 'center' : 'left' },
+  });
+
+/** Los textos dan mejores nombres que un número: «Botón: Guardar». */
+function nameOf({ kind, transcription, recognized }: Region, index: number) {
+  const text = (transcription || (recognized ?? '')).replace(/\s+/g, ' ').trim();
+  if (!text || kind === 'image' || kind === 'frame') return `${labels[kind]} ${index}`;
+  return `${kind === 'text' ? 'Texto' : labels[kind]}: ${text.length > 40 ? text.slice(0, 39) + '…' : text}`;
 }
 
 const hex = (c: number) => '#' + c.toString(16).padStart(6, '0').toUpperCase();
-function extract(pixels: ImageData, r: Region, index: number, children: Region[], parent?: Region) {
-  const { x, y, width: w, height: h, kind, transcription } = r;
-  const box = layer(r, labels[kind] + ' ' + index, kind);
-  const crop = surface(w, h);
-  crop.putImageData(pixels, -x, -y, x, y, w, h);
+
+/** Una captura grande tarda: de vez en cuando se deja que la ventana responda. */
+let rested = 0;
+async function pause() {
+  if (performance.now() - rested < 40) return;
+  // Un temporizador esperaría 4 ms cada vez; un mensaje da paso a la ventana y vuelve.
+  const { port1, port2 } = new MessageChannel();
+  await new Promise((resolve) => {
+    port1.onmessage = resolve;
+    port2.postMessage(0);
+  });
+  port1.close();
+  rested = performance.now();
+}
+
+/** Copia un trozo de la captura. */
+function cutOut({ data, width, height }: Picture, r: Rect): Picture {
+  const copy = new Uint8ClampedArray(r.width * r.height * 4);
+  const [from, to] = [Math.max(0, r.x), Math.min(width, right(r))];
+  for (let y = Math.max(0, r.y); y < Math.min(height, bottom(r)); y++) {
+    const row = data.subarray((y * width + from) * 4, (y * width + to) * 4);
+    copy.set(row, ((y - r.y) * r.width + from - r.x) * 4);
+  }
+  return { data: copy, width: r.width, height: r.height };
+}
+/** Convierte unos píxeles en un PNG. Son cientos por captura: todos pasan por el mismo lienzo. */
+let easel: CanvasRenderingContext2D | undefined;
+function encode({ data, width, height }: Picture) {
+  easel ??= surface(1, 1);
+  easel.canvas.width = width;
+  easel.canvas.height = height;
+  easel.putImageData(new ImageData(data as Uint8ClampedArray<ArrayBuffer>, width, height), 0, 0);
+  return easel.canvas.toDataURL();
+}
+
+/** La tinta de una región y los bordes de lo que hay pintado. */
+interface Letters {
+  ink: Ink;
+  image: Picture;
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  /** Filas de arriba y de abajo que ocupa una raya de la caja. */
+  lines: [number, number];
+  /** Si la capa enseña esos píxeles o ya un texto. */
+  shown: boolean;
+}
+interface Piece {
+  region: Region;
+  node: CanvasNode;
+  letters?: Letters;
+}
+
+/** Una foto recortada con esquinas redondas, o un dibujo sin el fondo que lo rodea. */
+function cutPicture(
+  pixels: Picture,
+  r: Region,
+  image: Picture,
+  box: CanvasNode,
+  corners: CanvasNode['borderRadius']
+) {
+  const ground = around(pixels, r, 2);
+  if (!ground || ground.flat < 0) return;
+  const shape = { x: 0, y: 0, width: r.width, height: r.height };
+  const step = Math.max(1, Math.floor(Math.min(r.width, r.height) / 200));
+  // Fuera de las esquinas solo hay fondo; justo por dentro del contorno, casi nada de fondo.
+  const [outer, inner, edge] = [
+    [0, 0],
+    [0, 0],
+    [0, 0],
+  ];
+  const last = Math.floor((r.width - 1) / step) * step;
+  for (let y = 0; y < r.height; y += step) {
+    // Lo de dentro no dice nada y se salta de una vez.
+    const [skip, resume] =
+      !y || y + step >= r.height ? [r.width, 0] : span(y, shape, corners, -3.1);
+    for (let x = 0; x < r.width; x += step) {
+      if (x >= skip && x < resume) x = Math.min(last, Math.ceil(resume / step) * step);
+      const d = depth(x, y, shape, corners);
+      const onEdge = !x || !y || x + step >= r.width || y + step >= r.height;
+      if (d > 3 && !onEdge) continue;
+      const back = contrast(rgb(image.data, y * r.width + x), ground.flat) <= 9;
+      const count = (place: number[], hit: boolean) => (place[0]++, (place[1] += Number(hit)));
+      if (d < -0.75) count(outer, back);
+      if (d >= 1 && d <= 3) count(inner, !back);
+      if (onEdge) count(edge, back);
+    }
+  }
+  const share = ([total, hits]: number[]) => (total ? hits / total : 1);
+  if (outer[0] && share(outer) > 0.9 && share(inner) > 0.8) {
+    setRadius(box, corners);
+    spread(image, corners);
+  } else if (share(edge) > 0.5) removeMatte(image, () => channels(ground.flat));
+}
+
+/**
+ * Lleva los colores de una foto hasta más allá de sus esquinas redondas. El contorno de la
+ * captura ya está mezclado con el fondo, y al recortarlo otra vez se vería un filo.
+ */
+function spread({ data, width, height }: Picture, corners: CanvasNode['borderRadius']) {
+  const shape = { x: 0, y: 0, width, height };
+  const source = new Uint8ClampedArray(data);
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      const [left, top] = [x < width / 2, y < height / 2];
+      const r = top ? (left ? corners.tl : corners.tr) : left ? corners.bl : corners.br;
+      const [dx, dy] = [
+        left ? r - x - 0.5 : width - r - x - 0.5,
+        top ? r - y - 0.5 : height - r - y - 0.5,
+      ];
+      if ((left ? dx : -dx) <= 0 || (top ? dy : -dy) <= 0) continue;
+      const missing = 1.5 - depth(x, y, shape, corners);
+      if (missing <= 0) continue;
+      const step = missing / Math.hypot(dx, dy);
+      const from = Math.round(y + dy * step) * width + Math.round(x + dx * step);
+      data.set(source.subarray(from * 4, from * 4 + 4), (y * width + x) * 4);
+    }
+}
+
+/** Borra unas capas de lo que tienen detrás: primero sus sombras y después sus cajas. */
+function closeHoles(image: Picture, holes: Hole[], limits?: Rect, otherwise?: number) {
+  for (const hole of holes)
+    if (hole.shadow)
+      liftShadow(
+        image,
+        hole,
+        hole.shadow,
+        holes.filter((o) => o !== hole)
+      );
+  holes.forEach((hole, k) => mend(image, hole, holes.slice(k + 1), limits, otherwise));
+}
+
+function setRadius(node: CanvasNode, corners: CanvasNode['borderRadius']) {
+  node.borderRadius = corners;
+  node.radiusLinked = new Set(Object.values(corners)).size < 2;
+}
+
+function extract(pixels: Picture, r: Region, index: number, shape: Shape, holes: Hole[]): Piece {
+  const { x, y, width: w, height: h, kind, transcription, recognized } = r;
+  const box = layer(r, nameOf(r, index), kind);
+  const image = cutOut(pixels, r);
   const frame = kind === 'frame';
-  const footer = parent && y + h === parent.y + parent.height && w === parent.width && y > parent.y;
+  const { edge, lines } = shape;
+  // Lo que se llevan otras capas no debe quedar también aquí. Una ficha se cierra con su
+  // propio color, y una foto, con lo que hay alrededor del hueco.
+  const limits = grow({ x: 0, y: 0, width: w, height: h }, frame ? -edge - 2 : 0);
+  closeHoles(image, holes, limits, shape.fill);
   if (kind === 'image') {
-    box.content = { imageUrl: crop.canvas.toDataURL() };
+    cutPicture(pixels, r, image, box, shape.radius);
+    box.content = { imageUrl: encode(image) };
     box.naturalWidth = w;
     box.naturalHeight = h;
-    return box;
+    return { region: r, node: box };
   }
-  const glyph = kind === 'text';
-  const inner = sampleRing(pixels, r, Math.min(5, Math.floor(Math.min(w, h) / 4)));
-  // Para los textos contenidos el color de la propia ficha es más fiable
-  // que una muestra que cruza el borde de una etiqueta vecina.
-  const fill = glyph
-    ? sampleRing(pixels, r, 0)
-    : footer
-      ? sampleRing(pixels, r, Math.min(16, Math.floor(h / 3)))
-      : inner;
-  const stroke = sampleRing(pixels, r, 0);
-  let edge = 0;
-  // En las píldoras gran parte del perímetro rectangular está fuera de
-  // la forma. El color de esa zona no es un trazo.
-  if (!glyph && contrast(fill, stroke) > 10 && contrast(stroke, sampleRing(pixels, r, -2)) > 6) {
-    while (edge < Math.min(6, w / 3, h / 3) && contrast(sampleRing(pixels, r, edge), stroke) < 12)
-      edge++;
-    box.strokeWidth = edge;
-    box.strokeColor = hex(stroke);
-  }
+
+  const glyph = kind === 'text' || shape.odd;
+  const ground = glyph ? around(pixels, r, kind === 'text' ? 0 : 2) : null;
+  // Sobre un degradado o una foto se compara cada píxel con lo que tendría detrás.
+  const behind = glyph ? (ground && ground.flat < 0 ? ground : undefined) : shape.gradient;
+  const fill = !ground
+    ? shape.fill
+    : ground.flat >= 0
+      ? ground.flat
+      : toColor(ground.at(x + w / 2, y + h / 2));
+  const base = channels(fill);
   if (!glyph) {
     box.fill = hex(fill);
     box.fillAlpha = 100;
-    const v = cornerRadius(pixels, r, fill, edge);
-    const clipped = (frame || kind === 'textarea') && y + h === pixels.height;
-    box.borderRadius = {
-      tl: v,
-      tr: v,
-      br: clipped ? 0 : v,
-      bl: clipped ? 0 : v,
-    };
-    box.radiusLinked = !clipped;
-    if (footer) {
-      const panelColor = sampleRing(pixels, parent, 5);
-      const round = Math.min(cornerRadius(pixels, parent, panelColor, edge), Math.floor(h / 2));
-      box.borderRadius = { tl: 0, tr: 0, bl: round, br: round };
-      box.radiusLinked = false;
+    setRadius(box, shape.radius);
+    if (shape.gradient) {
+      box.fillType = 'gradient';
+      box.fill = hex(shape.gradient.from);
+      box.gradientEndColor = hex(shape.gradient.to);
+      box.gradientAngle = shape.gradient.angle;
+    }
+    if (edge) {
+      box.strokeWidth = edge;
+      box.strokeColor = hex(shape.stroke);
+    }
+    if (shape.shadow) {
+      const { x, y, blur, spread } = shape.shadow;
+      box.shadow = { x, y, blur, spread, color: shadowColor(shape.shadow) };
     }
   }
-  // Eliminar la huella de cada hijo de la tinta de su padre. La copia
-  // original no se modifica y las zonas no reconocidas viajan con la ficha.
-  for (const child of children) {
-    if (floatsAbove(child, r)) {
-      const color = sampleRing(pixels, child, 5);
-      const radius = cornerRadius(pixels, child, color, 0);
-      crop.save();
-      crop.beginPath();
-      crop.roundRect(
-        child.x - x - 1,
-        child.y - y - 1,
-        child.width + 2,
-        child.height + 2,
-        radius + 1
-      );
-      crop.clip();
-      crop.clearRect(0, 0, w, h);
-      crop.restore();
-    } else {
-      const bleed =
-        child.kind !== 'text' &&
-        contrast(sampleRing(pixels, child, 0), sampleRing(pixels, child, 3)) > 10
-          ? 1
-          : 0;
-      crop.clearRect(
-        child.x - x - bleed,
-        child.y - y - bleed,
-        child.width + 2 * bleed,
-        child.height + 2 * bleed
-      );
-    }
-  }
-  const ink = crop.getImageData(0, 0, w, h);
-  let count = 0,
-    left = w,
-    top = h,
-    bottom = 0;
-  const colors: number[] = [];
+  const { data } = image;
+  const under = (i: number) => behind?.at(x + (i % w), y + Math.floor(i / w)) ?? base;
+
+  // El contorno lo pinta la capa. Junto a él solo es tinta la raya que tengan algunos lados y
+  // lo que sigue igual hacia dentro, como las celdas que tocan el borde de su tabla.
   const pad = glyph ? 0 : Math.min(edge + 2, Math.floor(Math.min(w, h) / 5));
-  for (let j = 0; j < h; j++)
+  const [top, right, bottom, left] = lines.map((line) => (line ? 0 : pad));
+  const whole = { x: 0, y: 0, width: w, height: h };
+  const body = { x: left, y: top, width: w - left - right, height: h - top - bottom };
+  const corners = glyph ? square : shape.radius;
+  const { tl, tr, br, bl } = corners;
+  const round = {
+    tl: Math.max(0, tl - Math.min(top, left)),
+    tr: Math.max(0, tr - Math.min(top, right)),
+    br: Math.max(0, br - Math.min(bottom, right)),
+    bl: Math.max(0, bl - Math.min(bottom, left)),
+  };
+  const least = behind ? 6 : frame ? 9 : 13;
+  const reach = { left: w, right: 0, top: h, bottom: 0 };
+  /** Dónde hay tinta, y qué parte es una raya de la caja. */
+  const inked: number[] = [];
+  let alone: Uint8Array | undefined;
+  const colors: number[] = [];
+  /** Lo que destaca un píxel de lo que tendría detrás. */
+  const stands = (pos: number) => contrast(rgb(data, pos), behind ? toColor(under(pos)) : fill);
+  // Casi todos los píxeles de una ficha son de su color liso: así se reconocen de una vez.
+  const words = new Uint32Array(data.buffer);
+  const plain = behind ? 0 : ((255 << 24) | (base[2] << 16) | (base[1] << 8) | base[0]) >>> 0;
+  // Con unos miles de muestras basta para saber de qué color es la tinta. Si hay más, se deja
+  // una de cada dos; así un texto pequeño en una ficha grande cuenta entero.
+  let every = 1;
+  for (let j = 0; j < h; j++) {
+    const [from, to] = span(j, body, round);
+    const [first, last] = pad ? span(j, whole, corners) : [from, to];
+    // La fila de dentro que le toca a una que está junto al borde.
+    const row = Math.max(top, Math.min(h - bottom - 1, j)),
+      [start, end] = row === j ? [from, to] : span(row, body, round);
+    const goesOn = (i: number, c: number) => {
+      const next = row * w + Math.max(start, Math.min(end - 1, i));
+      return contrast(c, rgb(data, next)) <= 6 && stands(next) >= least;
+    };
     for (let i = 0; i < w; i++) {
-      const pos = j * w + i,
-        c = rgb(ink.data, pos);
-      const dx = Math.min(i, w - 1 - i),
-        dy = Math.min(j, h - 1 - j);
-      const distance = contrast(c, fill);
-      if (!ink.data[pos * 4 + 3]) continue;
-      const radius = j < h / 2 ? box.borderRadius.tl : box.borderRadius.bl;
-      // Una esquina redonda no es un cuadrado. Conservar, por ejemplo, la I
-      // inicial de una etiqueta y el punto de estado dentro de una píldora.
-      const corner =
-        dx < radius &&
-        dy < radius &&
-        Math.hypot(radius - dx - 0.5, radius - dy - 0.5) > radius - pad;
-      const bottomCut = y + h === pixels.height && j >= h - pad;
-      if (dx < pad || (dy < pad && !bottomCut) || corner || distance < (frame ? 9 : 13)) {
-        ink.data[pos * 4 + 3] = 0;
+      const pos = j * w + i;
+      if (words[pos] === plain) {
+        data[pos * 4 + 3] = 0;
         continue;
       }
-      count++;
-      if (colors.length < 12000 && distance > 38) colors.push(c);
-      left = Math.min(i, left);
-      top = Math.min(j, top);
-      bottom = Math.max(j, bottom);
+      const c = rgb(data, pos);
+      const off = data[pos * 4 + 3] && i >= first && i < last ? stands(pos) : 0;
+      const ink =
+        off >= least &&
+        ((i >= from && i < to) ||
+          ((depth(i, j, whole, corners) > edge || contrast(c, shape.stroke) > 6) && goesOn(i, c)));
+      if (!ink) {
+        data[pos * 4 + 3] = 0;
+        continue;
+      }
+      if (j < lines[0] || i >= w - lines[1] || j >= h - lines[2] || i < lines[3]) {
+        (alone ??= new Uint8Array(w * h))[pos] = 1;
+        continue;
+      }
+      if (inked.push(pos) % every === 0 && off > 38 && colors.push(c) >= 16000) {
+        every *= 2;
+        for (let k = 0; k < 8000; k++) colors[k] = colors[k * 2 + 1];
+        colors.length = 8000;
+      }
+      reach.left = Math.min(i, reach.left);
+      reach.right = Math.max(i + 1, reach.right);
+      reach.top = Math.min(j, reach.top);
+      reach.bottom = Math.max(j + 1, reach.bottom);
     }
+  }
+  const fg = inkColor(colors, fill);
   const textColor = colors.length
-    ? hex(dominant(colors))
-    : (fill >> 16) + ((fill >> 8) & 255) + (fill & 255) > 380
+    ? hex(fg)
+    : base.reduce((sum, v) => sum + v) > 380
       ? '#151515'
       : '#FFFFFF';
   box.content = { textColor };
-  if (count && (!transcription || frame)) {
-    // Invertir la mezcla con el fondo cerca del color de la tinta evita
-    // conservar un halo oscuro al quitar la caja de un campo.
-    if (colors.length) {
-      const fg = dominant(colors);
-      const bgChannels = [fill >> 16, (fill >> 8) & 255, fill & 255];
-      const target = [fg >> 16, (fg >> 8) & 255, fg & 255];
-      const v = target.map((c, k) => c - bgChannels[k]);
-      // El suavizado subpíxel de un rótulo claro puede mezclar cada canal
-      // con una cobertura diferente. Recuperar la cobertura sin teñir la letra.
-      const lightLabel = kind === 'button' && target.every((channel) => channel > 235);
-      const norm = v.reduce((s, d) => s + d * d, 0);
-      if (norm > 1600)
-        for (let k = 0; k < ink.data.length; k += 4) {
-          if (!ink.data[k + 3]) continue;
-          const alpha =
-            ((ink.data[k] - bgChannels[0]) * v[0] +
-              (ink.data[k + 1] - bgChannels[1]) * v[1] +
-              (ink.data[k + 2] - bgChannels[2]) * v[2]) /
-            norm;
-          if (
-            alpha > 0 &&
-            alpha <= 1 &&
-            (v.every((d, i) => Math.abs(bgChannels[i] + d * alpha - ink.data[k + i]) < 10) ||
-              (lightLabel && v.every((_, i) => ink.data[k + i] >= bgChannels[i] - 4)))
-          ) {
-            ink.data.set(target, k);
-            ink.data[k + 3] = 255 * alpha;
-          }
-        }
+  let letters: Letters | undefined;
+  const count = inked.length;
+  if (alone && !frame) {
+    // Las rayas se quedan aunque la persona escriba otro texto.
+    const rules = new Uint8ClampedArray(data);
+    alone.forEach((line, i) => line || (rules[i * 4 + 3] = 0));
+    box.content.iconUrl = encode({ data: rules, width: w, height: h });
+  }
+  if (count || alone) {
+    const alpha = new Uint8ClampedArray(frame ? 0 : w * h);
+    const target = channels(fg);
+    // El suavizado subpíxel de un rótulo claro puede mezclar cada canal
+    // con una cobertura diferente. Recuperar la cobertura sin teñir la letra.
+    const lightLabel = kind === 'button' && target.every((channel) => channel > 235);
+    // En una ficha puede haber otros colores planos parecidos a una mezcla.
+    const slack = frame ? 4 : 10;
+    // De qué color a qué color va el suavizado de las letras.
+    const between = (own: number[]) => target.map((c, k) => c - own[k]);
+    let [own, way] = [base, between(base)];
+    let long = Math.hypot(...way);
+    for (const pos of inked) {
+      const p = pos * 4;
+      if (behind) {
+        own = under(pos);
+        way = between(own);
+        long = Math.hypot(...way);
+      }
+      let cover = 0;
+      for (let k = 0; k < 3; k++) cover += (data[p + k] - own[k]) * way[k];
+      cover /= long * long || 1;
+      const a = Math.round(Math.max(0, Math.min(1, cover)) * 255);
+      if (!frame) alpha[pos] = a;
+      // Invertir la mezcla con el fondo cerca del color de la tinta evita
+      // conservar un halo oscuro al quitar la caja de un campo.
+      if (!colors.length || long < 40 || !a) continue;
+      let [mixed, lighter] = [true, lightLabel];
+      for (let k = 0; k < 3; k++) {
+        const now = data[p + k];
+        if (Math.abs(own[k] + (way[k] * a) / 255 - now) >= slack) mixed = false;
+        if (now < own[k] - 4) lighter = false;
+      }
+      if (!mixed && !lighter) continue;
+      for (let k = 0; k < 3; k++) data[p + k] = target[k];
+      data[p + 3] = a;
     }
-    crop.putImageData(ink, 0, 0);
-    box.content.inkUrl = crop.canvas.toDataURL();
+    const shown = !transcription || frame;
+    if (!frame && count) {
+      if (recognized && !transcription) box.content.recognized = recognized;
+      letters = {
+        ink: { width: w, height: h, alpha, color: fg, background: fill },
+        image,
+        ...reach,
+        lines: [lines[0], lines[2]],
+        shown,
+      };
+    } else if (shown) box.content.inkUrl = encode(image);
   }
   if (kind === 'text' || kind === 'button' || (kind === 'rectangle' && transcription))
     box.content.title = transcription;
   else if (['input', 'select', 'textarea'].includes(kind)) box.content.value = transcription;
   if (kind === 'select' && transcription) box.content.options = [transcription];
-  box.typography.fontSize = Math.max(
-    8,
-    Math.min(64, count ? Math.round((bottom - top + 1) * 1.12) : Math.round(h * 0.45))
-  );
+  box.typography.fontSize = Math.max(8, Math.min(64, Math.round(h * 0.45)));
   if (kind !== 'button' && kind !== 'rectangle' && !frame)
-    box.padding.left = left < w ? left : Math.min(8, Math.floor(w / 4));
-  return box;
+    box.padding.left = count ? reach.left : Math.min(8, Math.floor(w / 4));
+  return { region: r, node: box, letters };
+}
+
+/**
+ * Da a cada capa la letra de la captura. Así, al convertir sus píxeles en texto,
+ * no cambia de tamaño, de grosor ni de sitio.
+ */
+async function matchLetters(pieces: Piece[]) {
+  const texts = pieces.flatMap(({ region, letters }) => {
+    const text = region.recognized || region.transcription;
+    return letters && text ? [{ ink: letters.ink, text }] : [];
+  });
+  const family = texts.length ? commonFamily(texts, await availableFamilies()) : '';
+  for (const { region, node, letters } of pieces) {
+    if (!letters) continue;
+    await pause();
+    const text = region.recognized || region.transcription;
+    const found = text ? matchLettering({ ink: letters.ink, text }, family) : null;
+    if (found) place(node, letters, found);
+    else {
+      node.typography.fontSize = guessSize(letters.ink, text) ?? node.typography.fontSize;
+      if (letters.shown) node.content!.inkUrl = encode(letters.image);
+    }
+  }
+}
+
+/** Coloca el texto donde estaba y separa lo que no son letras, como un icono. */
+function place(
+  node: CanvasNode,
+  { ink, image, left, top, right, bottom, lines, shown }: Letters,
+  { typography, box, letters }: Lettering
+) {
+  const { abs, ceil, max, min, round } = Math;
+  const { type, width, height, padding } = node;
+  const middle = box.y + box.height / 2;
+  let [dx, dy] = [0, 0];
+  Object.assign(node.typography, typography);
+
+  if (type === 'text') {
+    // Una caja de texto normal: con la altura de sus líneas y ancho de sobra para las letras.
+    const half = max(box.height / 2, middle - top, bottom - middle);
+    dx = letters && left < letters.left ? 0 : round(box.x);
+    dy = round(middle - half);
+    padding.left = round(box.x) - dx;
+    node.width = max(ceil(box.x + box.width) + 1, letters ? right : 0) - dx;
+    node.height = ceil(half * 2);
+    node.x += dx;
+    node.y += dy;
+  } else {
+    const middled = type === 'button' || type === 'rectangle';
+    const aside = box.x + box.width / 2 - width / 2;
+    const centered = middled && abs(aside) <= max(2, width * 0.02);
+    node.typography.textAlign = centered ? 'center' : 'left';
+    padding.left = centered ? 0 : max(0, round(box.x));
+    if (centered && abs(aside) >= 1) padding[aside > 0 ? 'left' : 'right'] = round(abs(aside) * 2);
+    // El navegador lo centra a lo alto. Si estaba en otro sitio, se corrige con el margen.
+    const top = type === 'textarea' ? 4 : height / 2 + (middled ? 0 : 1) - box.height / 2;
+    const shift = round((box.y - top) * (type === 'textarea' ? 1 : 2));
+    if (round(top) !== round(box.y)) padding[shift > 0 ? 'top' : 'bottom'] = abs(shift);
+  }
+
+  const content = (node.content ??= {});
+  if (type === 'text' && content.title)
+    node.width = max(
+      node.width,
+      padding.left + ceil(textSize(content.title, node.typography).width) + 1
+    );
+  const moved = dx || dy || node.width !== width || node.height !== height;
+  const picture = moved
+    ? cutOut(image, { x: dx, y: dy, width: node.width, height: node.height })
+    : image;
+  if (shown) content.inkUrl = encode(picture);
+  if (!letters || type === 'checkbox') return;
+  // Las letras se quitan de los píxeles: lo que queda es el icono.
+  const { data } = picture;
+  const [from, to] = [letters.left - dx, letters.right - dx];
+  const colors: number[] = [];
+  for (let y = 0; y < node.height; y++) {
+    const row = y * node.width;
+    for (let i = row + from; i < row + to; i++)
+      if (data[i * 4 + 3] > 200) colors.push(rgb(data, i));
+    if (y >= lines[0] && y < node.height - lines[1])
+      data.fill(0, (row + max(0, from - 1)) * 4, (row + min(node.width, to + 1)) * 4);
+  }
+  if (colors.length) content.textColor = hex(inkColor(colors, ink.background));
+  content.iconUrl = encode(picture);
 }
 
 export async function reconstruct(
@@ -309,35 +562,71 @@ export async function reconstruct(
     height = img.naturalHeight;
   const background = surface(width, height);
   background.drawImage(img, 0, 0);
-  const pixels = background.getImageData(0, 0, width, height);
+  const source = background.getImageData(0, 0, width, height);
+  const pixels: Picture = { data: source.data, width, height };
   const layers: CanvasNode[] = [];
   // Construir primero los paneles y al final los controles superpuestos.
   const included = regions
     .filter((r) => r.enabled)
     .sort((a, b) => Number(!!a.floating) - Number(!!b.floating));
   const parents = new Map(included.map((r) => [r, parentRegion(r, included)]));
-  const created = new Map<Region, CanvasNode>();
-  for (const [i, r] of included.entries()) {
-    const parent = parents.get(r);
-    const children = included.filter(
-      (child) => parents.get(child) === r || (floatsAbove(child, r) && overlap(child, r))
+  /** Lo que tapa a cada región: su contenido, lo que flota encima y lo que hay sobre una foto. */
+  const cover = (r: Region) =>
+    included.filter(
+      (o) =>
+        o !== r &&
+        overlap(o, r) &&
+        (parents.get(o) === r ||
+          floatsAbove(o, r) ||
+          (r.kind === 'image' && o.width * o.height < r.width * r.height))
     );
-    const node = extract(pixels, r, regions.indexOf(r) + 1, children, parent);
-    created.set(r, node);
-    if (!parent) layers.push(node);
-    if ((i + 1) % 12 === 0) await new Promise(requestAnimationFrame);
+  const shapes = new Map<Region, Shape>();
+  for (const r of included) {
+    shapes.set(r, readShape(pixels, r, cover(r), r.kind === 'text'));
+    await pause();
   }
-  // Limpiar de delante hacia atrás. La base no debe conservar una segunda
-  // copia del botón al moverlo ni tapar la foto que asoma por las esquinas.
-  for (const node of [...layers].reverse()) {
-    const radius = node.type === 'button' ? node.borderRadius.tl : 0;
-    background.fillStyle = hex(sampleRing(pixels, node, -3));
-    if (radius) {
-      background.beginPath();
-      background.roundRect(node.x - 1, node.y - 1, node.width + 2, node.height + 2, radius + 1);
-      background.fill();
-    } else background.fillRect(node.x, node.y, node.width, node.height);
+  const free = included.filter((r) => !parents.get(r));
+  const paper = paperColor(pixels, free);
+  // Las fichas iguales tienen la misma sombra: se busca una vez para todas.
+  const alike = Map.groupBy(
+    [...shapes].filter(([r, { odd }]) => !odd && r.kind !== 'text' && r.kind !== 'image'),
+    ([r, { fill, radius }]) => [parents.get(r)?.id, r.kind, fill, radius.tl].join()
+  );
+  for (const group of alike.values()) {
+    const [first, { radius }] = group[0],
+      parent = parents.get(first);
+    const boxes = group.map(([r]) => r);
+    const behind = parent ? shapes.get(parent)!.fill : paper;
+    const shadow = readShadow(pixels, boxes, radius, included, behind);
+    for (const [, shape] of group) shape.shadow = shadow;
+    await pause();
   }
+  /** Los huecos que dejan unas regiones. Lo que está dentro de otra se va con ella. */
+  const holes = (over: Region[], { x, y }: Rect): Hole[] =>
+    over
+      .filter((r) => !over.some((o) => o !== r && inside(r, o)))
+      .map((r) => {
+        const { radius: corners, edge, shadow } = shapes.get(r)!;
+        const round = r.kind === 'text' || r.kind === 'image' ? square : corners;
+        const place = { x: r.x - x, y: r.y - y, width: r.width, height: r.height };
+        return { ...place, radius: round, bleed: edge ? 1 : 0, shadow };
+      });
+  const created = new Map<Region, CanvasNode>();
+  const pieces: Piece[] = [];
+  for (const r of included) {
+    const piece = extract(pixels, r, regions.indexOf(r) + 1, shapes.get(r)!, holes(cover(r), r));
+    pieces.push(piece);
+    created.set(r, piece.node);
+    if (!parents.get(r)) layers.push(piece.node);
+    await pause();
+  }
+  // El fondo tampoco debe conservar una segunda copia de lo que se separa.
+  closeHoles(pixels, holes(free, { x: 0, y: 0, width, height }));
+  await pause();
+  background.putImageData(source, 0, 0);
+  await matchLetters(pieces);
+  // Es tan grande como la última capa: no hace falta guardarlo.
+  easel = undefined;
   // La geometría inicial de las instrucciones está en coordenadas del
   // documento, aunque el árbol editable guarde las relativas al padre.
   const initial = [...created.values()].map((n) => ({
@@ -372,61 +661,16 @@ export async function reconstruct(
     naturalHeight: height,
     dimensions: width + ' × ' + height,
   };
-  return {
-    id: crypto.randomUUID(),
+  return createProject({
     name: capture.name.replace(/\.[^.]+$/, '') + ' · Capas',
     presetId: 'capture',
     artboardWidth: width,
     artboardHeight: height,
+    // La captura ya trae su fondo: lo que se corta queda transparente de verdad.
+    background: 'transparent',
     captures: [original],
     nodes: [base, ...layers],
     selectedIds: layers.length ? [layers[0].id] : [],
-    zoom: 1,
-    pan: { x: 0, y: 0 },
-    updatedAt: Date.now(),
-    source: {
-      captureId: capture.id,
-      regions: initial,
-    },
-  };
-}
-
-export function instructions(doc: ProjectDocument) {
-  if (!doc.source) return '';
-  const map = scene(doc.nodes),
-    changes: string[] = [];
-  for (const initial of doc.source.regions) {
-    const current = map.get(initial.id);
-    const label = initial.name + ' (' + initial.x + ', ' + initial.y + ' px)';
-    if (!current || !current.visible) {
-      changes.push('Oculta ' + label + '.');
-      continue;
-    }
-    const { node, box } = current;
-    const edits: string[] = [];
-    const text = node.content?.value ?? node.content?.title ?? '';
-    if (node.type !== initial.type) edits.push('cambia el tipo a ' + node.type);
-    if (text !== initial.text) edits.push('usa el texto «' + text + '»');
-    if (
-      node.fill === 'transparent' &&
-      !node.strokeWidth &&
-      (initial.fill !== 'transparent' || initial.strokeWidth)
-    )
-      edits.push('quita el fondo y el borde sin cambiar el comportamiento');
-    else {
-      if (node.fill !== initial.fill) edits.push('aplica el fondo ' + node.fill);
-      if (node.strokeWidth !== initial.strokeWidth)
-        edits.push('ajusta el borde a ' + node.strokeWidth + ' px');
-    }
-    if (Math.round(box.x) !== initial.x || Math.round(box.y) !== initial.y)
-      edits.push('mueve a ' + Math.round(box.x) + ', ' + Math.round(box.y) + ' px');
-    if (Math.round(box.width) !== initial.width || Math.round(box.height) !== initial.height)
-      edits.push('ajusta a ' + Math.round(box.width) + ' × ' + Math.round(box.height) + ' px');
-    if (Math.abs(box.rotation) > 0.01) edits.push('gira ' + Math.round(box.rotation) + '°');
-    if (edits.length) changes.push(label + ' — ' + edits.join(', ') + '.');
-  }
-  for (const { node, visible } of map.values())
-    if (visible && node.type === 'annotation' && node.content?.note)
-      changes.push('Nota — ' + node.content.note);
-  return changes.length ? changes.join('\n') + '\nConserva el resto de la interfaz.' : '';
+    source: { captureId: capture.id, regions: initial, baseline: layers },
+  });
 }

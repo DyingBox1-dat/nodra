@@ -1,8 +1,9 @@
 import type { CanvasNode } from '../types/editor';
-import { bounds } from '../utils/geometry';
-import { buildProjectSvg } from '../utils/exporters';
-import { decodeImage, layer, surface } from './capture';
-import { overlap, sampleRing, type Rect, rgb, contrast } from './detection';
+import { bounds } from '../core/geometry';
+import { createNode } from '../core/node';
+import { overlap, type Rect } from './detection';
+import { loadImage, nodesNear, renderCanvas, surface } from './render';
+import { around, removeMatte, type Ground } from './shape';
 
 export type Repair = 'auto' | 'color' | 'transparent' | 'brush';
 
@@ -21,22 +22,11 @@ function shape(ctx: CanvasRenderingContext2D, r: Rect, ellipse: boolean) {
   else ctx.rect(r.x, r.y, r.width, r.height);
 }
 
-// Renderizar solo el área elegida y su contorno en coordenadas del documento.
-export async function pixels(nodes: CanvasNode[], r: Rect, annotated = false) {
-  const { width: w, height: h } = r;
-  const svg = buildProjectSvg(nodes, w + 6, h + 6, 'none', annotated).replace(
-    'viewBox="0 0 ',
-    'viewBox="' + (r.x - 3) + ' ' + (r.y - 3) + ' '
-  );
-  const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
-  try {
-    const img = await decodeImage(url);
-    const ctx = surface(w + 6, h + 6);
-    ctx.drawImage(img, 0, 0);
-    return ctx;
-  } finally {
-    URL.revokeObjectURL(url);
-  }
+/** La zona elegida y 3 píxeles más por cada lado, tal como se ve en el lienzo. */
+async function pixels(nodes: CanvasNode[], { x, y, width, height }: Rect, markup = false) {
+  const area = { x: x - 3, y: y - 3, width: width + 6, height: height + 6 };
+  const canvas = await renderCanvas(nodesNear(nodes, area), { ...area, markup });
+  return canvas.getContext('2d', { willReadFrequently: true })!;
 }
 
 const hex = (n: number) => '#' + n.toString(16).padStart(6, '0').toUpperCase();
@@ -59,7 +49,7 @@ async function cut(node: CanvasNode, r: Rect, ellipse: boolean) {
     h = Math.max(1, Math.round(node.height));
   if (w * h > 24000000 || Math.max(w, h) > 16384) throw Error('Capa demasiado grande para cortar.');
   const ctx = surface(w, h);
-  if (node.cutMask) ctx.drawImage(await decodeImage(node.cutMask), 0, 0, w, h);
+  if (node.cutMask) ctx.drawImage(await loadImage(node.cutMask), 0, 0, w, h);
   else {
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, w, h);
@@ -74,64 +64,30 @@ async function cut(node: CanvasNode, r: Rect, ellipse: boolean) {
   return { ...node, cutMask: ctx.canvas.toDataURL() };
 }
 
-// Quitar únicamente el fondo conectado al exterior. Las islas interiores
-// (por ejemplo, el relleno de una etiqueta con borde) se conservan.
-function removeMatte(data: ImageData, bg: number) {
-  const { width: w, height: h, data: pixels } = data;
-  const queue = new Int32Array(w * h);
-  let tail = 0;
-  function clear(i: number) {
-    const k = 4 * i;
-    if (!pixels[k + 3] || contrast(rgb(pixels, i), bg) > 4) return;
-    pixels[k + 3] = 0;
-    queue[tail++] = i;
+/** Tapa el hueco con lo que debía de haber detrás: un color liso o una transición. */
+function repairNode(r: Rect, ellipse: boolean, ground: Ground | null, color: string) {
+  const name = 'Reparación de fondo';
+  if (!ground || ground.flat >= 0)
+    return createNode(ellipse ? 'ellipse' : 'rectangle', {
+      ...r,
+      name,
+      fill: ground ? hex(ground.flat) : color,
+      fillAlpha: 100,
+    });
+  const { width: naturalWidth, height: naturalHeight } = r;
+  const ctx = surface(naturalWidth, naturalHeight);
+  const image = ctx.createImageData(naturalWidth, naturalHeight);
+  for (let y = 0; y < naturalHeight; y++)
+    for (let x = 0; x < naturalWidth; x++)
+      image.data.set([...ground.at(x + 3, y + 3), 255], (y * naturalWidth + x) * 4);
+  ctx.putImageData(image, 0, 0);
+  if (ellipse) {
+    ctx.globalCompositeOperation = 'destination-in';
+    shape(ctx, { ...r, x: 0, y: 0 }, true);
+    ctx.fill();
   }
-  for (let x = 0; x < w; x++) {
-    clear(x);
-    clear((h - 1) * w + x);
-  }
-  for (let y = 0; y < h; y++) {
-    clear(y * w);
-    clear(y * w + w - 1);
-  }
-  for (let p = 0; p < tail; p++) {
-    const i = queue[p];
-    if (i % w) clear(i - 1);
-    if (i % w < w - 1) clear(i + 1);
-    if (i >= w) clear(i - w);
-    if (i < w * (h - 1)) clear(i + w);
-  }
-  if (!tail || !pixels.some((v, i) => i % 4 === 3 && v > 0)) return false;
-  // Desmezclar el antialias solo en la frontera, si el color se explica
-  // por una mezcla del fondo y un píxel interior cercano.
-  const base = [bg >> 16, (bg >> 8) & 255, bg & 255];
-  for (let i = 0; i < w * h; i++) {
-    const k = i * 4;
-    if (pixels[k + 3] !== 255) continue;
-    const neighbours = [i - w, i + w, i % w ? i - 1 : -1, i % w < w - 1 ? i + 1 : -1];
-    if (!neighbours.some((j) => pixels[j * 4 + 3] === 0)) continue;
-    const d = contrast(rgb(pixels, i), bg);
-    let best = d + 8;
-    let ink = -1;
-    for (const j of neighbours) {
-      if (pixels[j * 4 + 3] !== 255) continue;
-      const distance = contrast(rgb(pixels, j), bg);
-      if (
-        distance > best &&
-        base.every(
-          (b, ch) => Math.abs(pixels[k + ch] - b - ((pixels[j * 4 + ch] - b) * d) / distance) < 4
-        )
-      ) {
-        best = distance;
-        ink = j * 4;
-      }
-    }
-    if (ink >= 0) {
-      pixels[k + 3] = (255 * d) / best;
-      for (let ch = 0; ch < 3; ch++) pixels[k + ch] = pixels[ink + ch];
-    }
-  }
-  return true;
+  const content = { imageUrl: ctx.canvas.toDataURL() };
+  return createNode('image', { ...r, name, naturalWidth, naturalHeight, content });
 }
 
 export async function extractArea(
@@ -145,10 +101,13 @@ export async function extractArea(
   const source = await pixels(nodes, r);
   const clip = surface(w, h);
   clip.drawImage(source.canvas, -3, -3);
-  const bg = sampleRing(source.getImageData(0, 0, w + 6, h + 6), { ...r, x: 3, y: 3 }, -2, -1);
-  if (repair === 'auto' && bg >= 0) {
+  const ground =
+    repair === 'auto'
+      ? around(source.getImageData(0, 0, w + 6, h + 6), { ...r, x: 3, y: 3 }, 2)
+      : null;
+  if (ground) {
     const data = clip.getImageData(0, 0, w, h);
-    if (removeMatte(data, bg)) clip.putImageData(data, 0, 0);
+    if (removeMatte(data, (x, y) => ground.at(x + 3, y + 3))) clip.putImageData(data, 0, 0);
   }
   if (ellipse) {
     clip.globalCompositeOperation = 'destination-in';
@@ -157,26 +116,24 @@ export async function extractArea(
   }
   if (!clip.getImageData(0, 0, w, h).data.some((value, i) => i % 4 === 3 && value > 0))
     throw Error('La selección está vacía.');
-  const piece = layer(r, 'Recorte', 'image');
-  piece.naturalWidth = w;
-  piece.naturalHeight = h;
-  piece.aspectLocked = true;
+  const piece = createNode('image', {
+    ...r,
+    name: 'Recorte',
+    naturalWidth: w,
+    naturalHeight: h,
+    aspectLocked: true,
+    content: { imageUrl: clip.canvas.toDataURL() },
+  });
   const next: CanvasNode[] = [];
   if (repair === 'copy') next.push(...nodes);
   else {
-    const opaque = (repair === 'auto' && bg >= 0) || repair === 'color';
+    const opaque = !!ground || repair === 'color';
     // El borde de la máscara y el de la reparación no deben interpolarse
     // en el mismo píxel. Mantener el solape dentro de la selección.
     const inset = opaque ? Math.min(2, (w - 1) / 2, (h - 1) / 2) : 0;
     const hole = { x: r.x + inset, y: r.y + inset, width: w - 2 * inset, height: h - 2 * inset };
     for (const n of nodes) next.push(await cut(n, hole, ellipse));
-    if (opaque) {
-      const patch = layer(r, 'Reparación de fondo', ellipse ? 'ellipse' : 'rectangle');
-      patch.fillAlpha = 100;
-      patch.fill = repair === 'color' ? color : hex(bg);
-      next.push(patch);
-    }
+    if (opaque) next.push(repairNode(r, ellipse, ground, color));
   }
-  piece.content = { imageUrl: clip.canvas.toDataURL() };
   return [...next, piece];
 }

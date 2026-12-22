@@ -2,8 +2,6 @@ export type ThemeMode = 'dark' | 'light';
 
 export type WorkspaceMode = 'captura' | 'proyecto' | 'lienzo';
 
-export type WorkspacePreset = 'completo' | 'lienzo' | 'inspector';
-
 export type AccentColorId = 'violet' | 'cyan' | 'emerald' | 'amber' | 'rose';
 
 export type ToolId =
@@ -22,7 +20,7 @@ export type ToolId =
   | 'matchColor'
   | 'component';
 
-export type LeftPanelTab = 'capas' | 'activos' | 'capturas' | 'archivos';
+export type LeftPanelTab = 'capas' | 'activos' | 'capturas';
 export type InspectorTab = 'diseno' | 'codigo';
 export type CodeFormat = 'react-tailwind' | 'html-css' | 'json';
 
@@ -153,11 +151,14 @@ export interface CanvasNode {
     options?: string[];
     completed?: boolean;
     tags?: string[];
-    buttonVariant?: 'primary' | 'secondary' | 'ghost';
     imageUrl?: string;
+    /** Píxeles originales del contenido, sin el fondo de la capa. */
     inkUrl?: string;
+    /** Lo que acompaña a esas letras, como un icono. Se conserva al convertirlas en texto. */
+    iconUrl?: string;
+    /** Texto leído en la captura. Sirve de ayuda; no sustituye a los píxeles. */
+    recognized?: string;
     note?: string;
-    resolved?: boolean;
   };
   children?: CanvasNode[];
 }
@@ -165,9 +166,9 @@ export interface CanvasNode {
 export interface AssetItem {
   id: string;
   name: string;
-  category: string;
   description: string;
-  nodeTemplate: Partial<CanvasNode>;
+  /** Crea la capa con colores que se vean sobre ese fondo. */
+  create: (background: string) => CanvasNode;
 }
 
 export interface CapturedScreenshot {
@@ -189,47 +190,44 @@ export interface ResolutionPreset {
   category: string;
 }
 
+/** Estado de una región al separarla de la captura, para saber qué cambió después. */
+export type SourceRegion = Pick<
+  CanvasNode,
+  'id' | 'name' | 'type' | 'x' | 'y' | 'width' | 'height' | 'fill' | 'strokeWidth'
+> & { text: string };
+
 export interface ProjectDocument {
   id: string;
   name: string;
   presetId: string;
   artboardWidth: number;
   artboardHeight: number;
+  /** Color que se ve detrás de las capas, también al exportar. */
+  background: string;
   nodes: CanvasNode[];
   selectedIds: string[];
   zoom: number;
   pan: Point2D;
   captures: CapturedScreenshot[];
   updatedAt: number;
-  thumbnailDataUrl?: string;
   viewInitialized?: boolean;
   source?: {
     captureId: string;
-    regions: (Pick<
-      CanvasNode,
-      'id' | 'name' | 'type' | 'x' | 'y' | 'width' | 'height' | 'fill' | 'strokeWidth'
-    > & { text: string })[];
+    regions: SourceRegion[];
+    /** Capas tal como salieron de la captura. Falta en proyectos anteriores a la 2.9. */
+    baseline?: CanvasNode[];
   };
 }
 
-export interface ProjectFileNode {
+/** Lo justo para enseñar un proyecto en Inicio sin cargarlo entero. */
+export interface ProjectSummary {
   id: string;
   name: string;
-  path: string;
-  kind: 'folder' | 'file';
-  language?: 'tsx' | 'css' | 'json' | 'ts';
-  content?: string;
-  children?: ProjectFileNode[];
-}
-
-export interface PendingCodeDiff {
-  id: string;
-  filePath: string;
-  nodeName: string;
-  summary: string;
-  beforeLines: string[];
-  afterLines: string[];
-  status: 'pending' | 'accepted' | 'rejected';
+  artboardWidth: number;
+  artboardHeight: number;
+  layers: number;
+  updatedAt: number;
+  thumbnail?: string;
 }
 
 export type AlignmentAction =
@@ -241,17 +239,3 @@ export type AlignmentAction =
   | 'bottom'
   | 'distribute-h'
   | 'distribute-v';
-
-export interface ContextMenuState {
-  x: number;
-  y: number;
-  targetNodeId: string | null;
-}
-
-export interface CommandItem {
-  id: string;
-  label: string;
-  category: string;
-  shortcut?: string;
-  action: () => void;
-}

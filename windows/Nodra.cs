@@ -1,8 +1,7 @@
 using System;
 using System.Drawing;
 using System.IO;
-using System.Collections.Generic;
-using System.Web.Script.Serialization;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -16,14 +15,21 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyCompany("NODRA")]
 [assembly: AssemblyDescription("Editor visual de interfaces")]
 
+/// <summary>La ventana del programa: muestra el editor, que viaja dentro del propio ejecutable.</summary>
 internal sealed class Nodra : Form
 {
-    // Reserved origin served exclusively from the executable, stable across upgrades.
+    // Dirección reservada que solo existe dentro del programa. No cambia entre versiones,
+    // así que los proyectos guardados en este equipo siguen estando después de actualizar.
     const string Home = "https://nodra.invalid/index.html";
     const string Policy = "default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; " +
         "font-src data:; img-src data: blob:; worker-src blob:; connect-src blob: data:; base-uri 'none'; form-action 'none'";
+    static readonly string[] Exports = { ".json", ".png", ".svg", ".txt", ".tsx", ".html", ".zip" };
+
     readonly WebView2 view = new WebView2();
-    bool loaded, closing, approved;
+    readonly Store store = new Store();
+    Bridge bridge;
+    WebProject project;
+    bool loaded, asked, answered, approved;
     int downloads;
 
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr handle);
@@ -34,32 +40,27 @@ internal sealed class Nodra : Form
     static void Main()
     {
         bool first;
-        // Keep the installed editor's singleton, but allow independent WebView2
-        // profiles (including MSI smoke tests) to run without disturbing it.
+        // Una sola ventana por persona. Con otro perfil (las pruebas) puede haber otra a la vez.
         string instance = @"Local\NODRA.Editor.80EDA772";
         string profile = Environment.GetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER");
         if (!String.IsNullOrWhiteSpace(profile))
             instance += "." + Path.GetFullPath(profile).TrimEnd('\\').ToUpperInvariant().GetHashCode().ToString("X8");
         using (var single = new Mutex(true, instance, out first))
         {
-            if (!first)
-            {
-                var self = System.Diagnostics.Process.GetCurrentProcess();
-                foreach (var other in System.Diagnostics.Process.GetProcessesByName(self.ProcessName))
-                {
-                    if (other.Id == self.Id || other.SessionId != self.SessionId) continue;
-                    var handle = other.MainWindowHandle;
-                    if (handle == IntPtr.Zero) continue;
-                    if (IsIconic(handle)) ShowWindowAsync(handle, 9);
-                    SetForegroundWindow(handle);
-                    break;
-                }
-                return;
-            }
+            if (!first) { ShowOther(); return; }
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             using (var window = new Nodra()) Application.Run(window);
         }
+    }
+    static void ShowOther()
+    {
+        var self = System.Diagnostics.Process.GetCurrentProcess();
+        var other = System.Diagnostics.Process.GetProcessesByName(self.ProcessName)
+            .FirstOrDefault(p => p.Id != self.Id && p.SessionId == self.SessionId && p.MainWindowHandle != IntPtr.Zero);
+        if (other == null) return;
+        if (IsIconic(other.MainWindowHandle)) ShowWindowAsync(other.MainWindowHandle, 9);
+        SetForegroundWindow(other.MainWindowHandle);
     }
 
     Nodra()
@@ -68,25 +69,48 @@ internal sealed class Nodra : Form
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         BackColor = Color.FromArgb(14, 15, 18);
         MinimumSize = new Size(800, 540);
-        StartPosition = FormStartPosition.CenterScreen;
-        Size = new Size(1260, 800);
-        WindowState = FormWindowState.Maximized;
+        PlaceWindow();
         view.Dock = DockStyle.Fill;
         view.DefaultBackgroundColor = BackColor;
         Controls.Add(view);
         Shown += Start;
-        FormClosing += CheckSaved;
+        Resize += (s, e) => { Rest(view, WindowState == FormWindowState.Minimized); if (project != null) project.Rest(); };
+        FormClosing += AskToClose;
+    }
+
+    /// <summary>Deja la ventana donde estaba la última vez, si esa pantalla sigue conectada.</summary>
+    void PlaceWindow()
+    {
+        StartPosition = FormStartPosition.CenterScreen;
+        Size = new Size(1260, 800);
+        WindowState = FormWindowState.Maximized;
+        var saved = store.Window.Split(' ');
+        int[] n = saved.Take(4).Select(text => { int value; return Int32.TryParse(text, out value) ? value : 0; }).ToArray();
+        if (saved.Length != 5) return;
+        var bounds = new Rectangle(n[0], n[1], n[2], n[3]);
+        var title = new Rectangle(bounds.X + 40, bounds.Y, Math.Max(1, bounds.Width - 80), 32);
+        if (Screen.AllScreens.Any(screen => screen.WorkingArea.IntersectsWith(title)))
+        {
+            StartPosition = FormStartPosition.Manual;
+            Bounds = bounds;
+        }
+        WindowState = saved[4] == "ventana" ? FormWindowState.Normal : FormWindowState.Maximized;
+    }
+    void RememberWindow()
+    {
+        var bounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+        if (bounds.Width < MinimumSize.Width) return;
+        store.SaveWindow(String.Join(" ", bounds.X, bounds.Y, bounds.Width, bounds.Height,
+            WindowState == FormWindowState.Normal ? "ventana" : "completa"));
     }
 
     async void Start(object sender, EventArgs args)
     {
         try
         {
-            var profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                                       "NODRA", "Perfil");
-            var env = await CoreWebView2Environment.CreateAsync(null, profile);
+            var environment = await CoreWebView2Environment.CreateAsync(null, Path.Combine(store.Folder, "Perfil"));
             if (IsDisposed) return;
-            await view.EnsureCoreWebView2Async(env);
+            await view.EnsureCoreWebView2Async(environment);
             if (IsDisposed) return;
             var web = view.CoreWebView2;
             web.Settings.AreBrowserAcceleratorKeysEnabled = false;
@@ -94,8 +118,6 @@ internal sealed class Nodra : Form
             web.Settings.IsStatusBarEnabled = false;
             web.Settings.AreDevToolsEnabled = false;
             web.Settings.AreHostObjectsAllowed = false;
-            web.Settings.IsWebMessageEnabled = true;
-            web.WebMessageReceived += ProjectRequest;
             web.Settings.IsGeneralAutofillEnabled = false;
             web.Settings.IsPasswordAutosaveEnabled = false;
             web.Settings.IsSwipeNavigationEnabled = false;
@@ -103,20 +125,29 @@ internal sealed class Nodra : Form
             web.NavigationStarting += (s, e) => { e.Cancel = e.Uri != Home; };
             web.DocumentTitleChanged += (s, e) => { Text = web.DocumentTitle; };
             web.DownloadStarting += Export;
+            web.ProcessFailed += Restart;
             web.AddWebResourceRequestedFilter("https://nodra.invalid/*", CoreWebView2WebResourceContext.All,
                                               CoreWebView2WebResourceRequestSourceKinds.All);
-            web.WebResourceRequested += (s, e) => {
-                if (e.Request.Uri == Home)
-                    e.Response = env.CreateWebResourceResponse(
+            web.WebResourceRequested += (s, e) =>
+            {
+                e.Response = e.Request.Uri == Home
+                    ? environment.CreateWebResourceResponse(
                         Assembly.GetExecutingAssembly().GetManifestResourceStream("editor.html"), 200, "OK",
-                        "Content-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nContent-Security-Policy: " + Policy);
-                else e.Response = env.CreateWebResourceResponse(null, 404, "Not Found", "");
+                        "Content-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nContent-Security-Policy: " + Policy)
+                    : environment.CreateWebResourceResponse(null, 404, "Not Found", "");
             };
-            web.NavigationCompleted += (s, e) => {
+            web.NavigationCompleted += (s, e) =>
+            {
                 if (e.IsSuccess) { loaded = true; view.Focus(); }
                 else if (e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
                     Failure("No se pudo abrir el editor. " + e.WebErrorStatus);
             };
+
+            bridge = new Bridge(web, Home);
+            bridge.On("close", Answer);
+            bridge.On("read-text", Reader.Read);
+            new Files(this, store, bridge);
+            project = new WebProject(this, store, bridge, view, environment);
             web.Navigate(Home);
         }
         catch (WebView2RuntimeNotFoundException)
@@ -126,6 +157,20 @@ internal sealed class Nodra : Form
         catch (Exception ex) { Failure("No se pudo iniciar el editor.\n" + ex.Message); }
     }
 
+    /// <summary>
+    /// Una vista que no se ve devuelve a Windows la memoria que le sobra y la recupera al volver.
+    /// Es solo una ayuda: si este WebView2 no sabe hacerlo, todo sigue igual.
+    /// </summary>
+    public static void Rest(WebView2 view, bool resting)
+    {
+        var level = resting ? CoreWebView2MemoryUsageTargetLevel.Low : CoreWebView2MemoryUsageTargetLevel.Normal;
+        try
+        {
+            var web = view.CoreWebView2;
+            if (web != null && web.MemoryUsageTargetLevel != level) web.MemoryUsageTargetLevel = level;
+        }
+        catch (Exception) { }
+    }
     void Failure(string message)
     {
         if (IsDisposed) return;
@@ -133,148 +178,96 @@ internal sealed class Nodra : Form
         approved = true;
         Close();
     }
-
-    // Only the native dialogs grant a tab access to a file. No path is
-    // accepted from project data, the page or a previous session.
-    readonly Dictionary<string,string> files = new Dictionary<string,string>();
-    readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = Int32.MaxValue };
-    bool fileBusy;
-    void ProjectRequest(object sender, CoreWebView2WebMessageReceivedEventArgs e)
+    /// <summary>Si el editor se bloquea se vuelve a abrir solo: los cambios se recuperan del borrador.</summary>
+    void Restart(object sender, CoreWebView2ProcessFailedEventArgs e)
     {
-        if (e.Source != Home) return;
-        var request = json.Deserialize<Dictionary<string,string>>(e.WebMessageAsJson);
-        string id, action, text;
-        if(!request.TryGetValue("id",out id) || !request.TryGetValue("action",out action)
-            || !request.TryGetValue("text",out text) || String.IsNullOrEmpty(id)) return;
-        if(fileBusy) { view.CoreWebView2.PostWebMessageAsJson(json.Serialize(new {id, cancelled=true})); return; }
-        fileBusy=true;
-        BeginInvoke(new Action(async () => {
-            object response = new {id, cancelled=true};
-            try {
-                string path;
-                if(action=="open") {
-                    using(var dialog=new OpenFileDialog {Title="Abrir proyecto NODRA",Filter="Proyecto NODRA|*.json",RestoreDirectory=true}){
-                        if(dialog.ShowDialog(this)!=DialogResult.OK) return;
-                        path=dialog.FileName;
-                    }
-                    if(!String.Equals(Path.GetExtension(path),".json",StringComparison.OrdinalIgnoreCase))
-                        throw new IOException("Elige un proyecto JSON.");
-                    string content = await Task.Run(()=>File.ReadAllText(path));
-                    files[id]=path;
-                    response=new {id,text=content,name=Path.GetFileName(path)};
-                } else if(action=="save" || action=="saveAs") {
-                    if(action=="saveAs" || !files.TryGetValue(id,out path)){
-                        using(var dialog=new SaveFileDialog {Title="Guardar proyecto NODRA",FileName="nodra-proyecto.json",DefaultExt="json",Filter="Proyecto NODRA|*.json",RestoreDirectory=true,OverwritePrompt=true}){
-                            if(dialog.ShowDialog(this)!=DialogResult.OK)return;
-                            path=dialog.FileName;
-                        }
-                    }
-                    if(!String.Equals(Path.GetExtension(path),".json",StringComparison.OrdinalIgnoreCase))
-                        throw new IOException("El proyecto debe guardarse con extensión .json.");
-                    await Task.Run(()=>WriteProject(path,text));
-                    files[id]=path;
-                    response=new {id,name=Path.GetFileName(path)};
-                }
-            } catch(Exception ex){ response=new {id,error=ex.Message}; }
-            finally {
-                fileBusy=false;
-                if(!IsDisposed)view.CoreWebView2.PostWebMessageAsJson(json.Serialize(response));
-            }
-        }));
+        if (approved) return;
+        if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited)
+            BeginInvoke(new Action(() => { project.Close(); view.CoreWebView2.Navigate(Home); }));
+        // Sin el motor no hay dónde volver a abrirlo.
+        else if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited)
+            BeginInvoke(new Action(() => Failure("El editor se ha cerrado por un fallo. Vuelve a abrir NODRA: los cambios sin guardar se recuperan solos.")));
     }
 
-    static void WriteProject(string path,string text)
-    {
-        var temp=Path.Combine(Path.GetDirectoryName(path),".nodra-"+Guid.NewGuid().ToString("N")+".tmp");
-        using(var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
-            try{
-                byte[] bytes=new System.Text.UTF8Encoding(false,true).GetBytes(text);
-                stream.Write(bytes,0,bytes.Length);
-                stream.Flush(true);
-            } catch {stream.Close(); File.Delete(temp); throw;}
-        }
-        try {
-            if(File.Exists(path))File.Replace(temp,path,path+".nodra.bak");
-            else File.Move(temp,path);
-        } finally {if(File.Exists(temp))File.Delete(temp);}
-    }
+    /* ----------------------------------------------------------- Exportar --- */
 
     void Export(object sender, CoreWebView2DownloadStartingEventArgs e)
     {
-        // Leave the WebView callback before showing a modal dialog.
+        // Salir del aviso del navegador antes de abrir una ventana de Windows.
         var wait = e.GetDeferral();
         e.Handled = true;
-        BeginInvoke(new Action(() => {
-            try
-            {
-                string name = Path.GetFileName(e.ResultFilePath);
-                string ext = Path.GetExtension(name).ToLowerInvariant();
-                if (Array.IndexOf(new[] { ".json", ".png", ".svg", ".txt", ".tsx" }, ext) < 0)
-                {
-                    e.Cancel = true;
-                    return;
-                }
-                using (var dialog = new SaveFileDialog {
-                    Title = "Exportar desde NODRA", FileName = name, DefaultExt = ext.Substring(1),
-                    Filter = "Archivo " + ext.Substring(1).ToUpperInvariant() + "|*" + ext,
-                    RestoreDirectory = true, OverwritePrompt = true
-                })
-                {
-                    if (dialog.ShowDialog(this) != DialogResult.OK) { e.Cancel = true; return; }
-                    e.ResultFilePath = dialog.FileName;
-                }
-                var item = e.DownloadOperation;
-                downloads++;
-                EventHandler<object> changed = null;
-                changed = (s, a) => {
-                    if (item.State == CoreWebView2DownloadState.InProgress) return;
-                    item.StateChanged -= changed;
-                    downloads--;
-                    if (!IsDisposed && item.State == CoreWebView2DownloadState.Interrupted)
-                        BeginInvoke(new Action(() => MessageBox.Show(this,
-                            "No se pudo guardar el archivo. Prueba otra ubicación.", "NODRA")));
-                };
-                item.StateChanged += changed;
-            }
+        BeginInvoke(new Action(() =>
+        {
+            try { e.Cancel = !ChooseFolder(e); }
             catch (Exception ex) { e.Cancel = true; MessageBox.Show(this, ex.Message, "NODRA"); }
             finally { wait.Complete(); }
         }));
     }
-
-    async void CheckSaved(object sender, FormClosingEventArgs e)
+    bool ChooseFolder(CoreWebView2DownloadStartingEventArgs e)
     {
+        string name = Path.GetFileName(e.ResultFilePath), kind = Path.GetExtension(name).ToLowerInvariant();
+        if (!Exports.Contains(kind)) return false;
+        using (var dialog = new SaveFileDialog
+        {
+            Title = "Exportar desde NODRA", FileName = name, DefaultExt = kind.Substring(1),
+            Filter = "Archivo " + kind.Substring(1).ToUpperInvariant() + "|*" + kind,
+            RestoreDirectory = true, OverwritePrompt = true
+        })
+        {
+            if (dialog.ShowDialog(this) != DialogResult.OK) return false;
+            e.ResultFilePath = dialog.FileName;
+        }
+        var item = e.DownloadOperation;
+        downloads++;
+        EventHandler<object> changed = null;
+        changed = (s, a) =>
+        {
+            if (item.State == CoreWebView2DownloadState.InProgress) return;
+            item.StateChanged -= changed;
+            downloads--;
+            if (!IsDisposed && item.State == CoreWebView2DownloadState.Interrupted)
+                BeginInvoke(new Action(() => MessageBox.Show(this, "No se pudo guardar el archivo. Prueba otra ubicación.", "NODRA")));
+        };
+        item.StateChanged += changed;
+        return true;
+    }
+
+    /* ------------------------------------------------------------- Cerrar --- */
+
+    async void AskToClose(object sender, FormClosingEventArgs e)
+    {
+        RememberWindow();
         if (approved || !loaded || e.CloseReason == CloseReason.WindowsShutDown) return;
         e.Cancel = true;
-        if (closing || fileBusy) return;
-        closing = true;
-        await Task.Yield();
-        bool saved = false;
-        try
-        {
-            // Commit the active inspector/text field before checking IndexedDB.
-            await view.CoreWebView2.ExecuteScriptAsync("document.activeElement?.blur()");
-            view.Enabled = false;
-            for (int i = 0; i < 50; i++)
-            {
-                await Task.Delay(80);
-                var state = await view.CoreWebView2.ExecuteScriptAsync(
-                    "document.querySelector('[data-save-state]')?.dataset.saveState");
-                if (state == "\"saved\"" && downloads == 0) { saved = true; break; }
-                if (state == "\"error\"" || state == "\"dirty\"") break;
-            }
-        }
-        catch (Exception) { /* A stopped renderer cannot confirm persistence. */ }
-        if (IsDisposed) return;
-        view.Enabled = true;
-        approved = saved || MessageBox.Show(this,
-            "Hay cambios o exportaciones sin confirmar. ¿Quieres cerrar de todos modos?",
-            "NODRA", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
-        closing = false;
-        if (approved && !saved) {
-            try { await view.CoreWebView2.ExecuteScriptAsync("window.dispatchEvent(new Event('nodra-discard'))"); }
-            catch(Exception) {}
-        }
-        if (approved) Close();
-        else view.Focus();
+        // Mientras llega la primera respuesta no hace falta insistir. Después, cada X vuelve a pedirlo.
+        if (asked && !answered) return;
+        asked = true;
+        answered = false;
+        // El editor pregunta qué hacer con lo que no se ha guardado y contesta en «Answer».
+        bridge.Send("close");
+        for (int i = 0; i < 40 && !answered; i++) await Task.Delay(100);
+        if (answered || IsDisposed) return;
+        asked = false;
+        if (Confirm("NODRA no responde. Si la cierras ahora puedes perder los últimos cambios. ¿Quieres cerrarla?")) Finish();
+    }
+    Task<object> Answer(Message message)
+    {
+        answered = true;
+        string answer = message.Text("answer");
+        if (answer != "wait") asked = false;
+        if (answer == "yes" && (downloads == 0 || Confirm("Todavía se está guardando un archivo. ¿Quieres cerrar de todos modos?")))
+            BeginInvoke(new Action(Finish));
+        return Task.FromResult<object>(null);
+    }
+    bool Confirm(string question)
+    {
+        return MessageBox.Show(this, question, "NODRA", MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
+            MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+    }
+    void Finish()
+    {
+        approved = true;
+        project.Close();
+        Close();
     }
 }
