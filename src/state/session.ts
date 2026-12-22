@@ -21,7 +21,7 @@ import {
 import { desktop, host, isCancel, onHost } from '../services/host';
 import { projectThumbnail } from '../services/render';
 import * as storage from '../services/storage';
-import { ask, readJson, toast, ui, writeJson } from './ui';
+import { ask, closeDialog, leaveWeb, readJson, toast, ui, writeJson } from './ui';
 import { adoptView, withView } from './views';
 import {
   activate,
@@ -240,8 +240,12 @@ function watchSession() {
   const leave = () => void flushDrafts();
   window.addEventListener('pagehide', leave);
   document.addEventListener('visibilitychange', () => document.hidden && leave());
-  if (desktop) onHost('close', () => void leaveApp());
-  else
+  if (desktop) {
+    onHost('close', () => void leaveApp());
+    onHost('open-file', openFromWindows);
+    // A partir de aquí Windows puede pasar los archivos que se abran con doble clic.
+    void host('ready').catch(() => {});
+  } else
     window.addEventListener('beforeunload', (event) => {
       if (workspace.get().saving || (ui.get().recovery ? pending() : dirtyDocuments()).length)
         event.preventDefault();
@@ -408,15 +412,61 @@ async function load(id: string) {
 
 export async function openFile() {
   try {
-    const { name, text, file } = await pickProject();
-    const owner = file && (await ownerOf(file));
-    if (owner && workspace.get().documents.some((doc) => doc.id === owner)) {
-      activate(owner);
-      toast('Ese archivo ya estaba abierto.');
-    } else await openText(text, name, file, owner);
+    await openPicked(await pickProject());
   } catch (error) {
     if (!isCancel(error)) toast(message(error, 'No se pudo abrir el archivo.'));
   }
+}
+async function openPicked({ name, text, file }: Awaited<ReturnType<typeof pickProject>>) {
+  const owner = file && (await ownerOf(file));
+  if (owner && workspace.get().documents.some((doc) => doc.id === owner)) {
+    activate(owner);
+    toast('Ese archivo ya estaba abierto.');
+  } else await openText(text, name, file, owner);
+}
+
+/** Lo que manda Windows al abrir un archivo con doble clic. */
+interface FromWindows {
+  name: string;
+  text: string;
+  file: string;
+  stamp: string;
+  error?: string;
+}
+let opening: Promise<unknown> = Promise.resolve();
+/** Los archivos se abren de uno en uno, en el orden en que llegan. */
+function openFromWindows({ name, text, file, stamp, error }: FromWindows) {
+  opening = opening.then(async () => {
+    if (error) return toast(error);
+    await free();
+    // Lo que se estaba escribiendo en el lienzo se guarda antes de cambiar de pestaña.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    leaveWeb();
+    await openPicked({ name, text, file: { ref: file, stamp } });
+  });
+  opening = opening.catch(() => toast('No se pudo abrir el archivo.'));
+}
+/** Una revisión o una pregunta a medias se terminan antes. Otra ventana abierta se cierra. */
+function free() {
+  const busy = () => {
+    const type = ui.get().dialog?.type;
+    return type === 'review' || type === 'ask';
+  };
+  if (!busy()) {
+    closeDialog();
+    return Promise.resolve();
+  }
+  return new Promise<void>((resolve) => {
+    const stop = watch(
+      ui,
+      (s) => s.dialog,
+      () => {
+        if (busy()) return;
+        stop();
+        resolve();
+      }
+    );
+  });
 }
 /** Abre un proyecto escrito. Si su archivo ya se conocía, ocupa el mismo sitio en Inicio. */
 export async function openText(text: string, name: string, file?: ProjectFile, owner?: string) {

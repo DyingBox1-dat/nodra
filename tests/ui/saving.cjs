@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 test(
-  async ({ page, context, errors, id, key, node, saved, dirty, tabs }) => {
+  async ({ page, context, errors, id, key, node, saved, dirty, tabs, download }) => {
     const title = node('el-header-title');
     const x = () => id('inspector-input-x').inputValue();
     const writes = () => page.evaluate(() => window.projectWrites);
@@ -27,6 +27,11 @@ test(
     const file = await output();
     assert.equal(JSON.parse(file).application, 'NODRA');
     assert.equal(await writes(), 1);
+    // Los proyectos nuevos se guardan como .nodra, que es lo que abre NODRA con doble clic.
+    assert.match(await page.evaluate(() => window.suggestedName), /\.nodra$/);
+    await key('Control+e');
+    assert.match((await download(id('export-json'))).fileName, /\.nodra$/);
+    await key('Escape');
     await key('ArrowRight');
     await dirty();
     assert.equal(await output(), file);

@@ -18,7 +18,10 @@ function fakeFiles() {
       abort: async () => {},
     }),
   };
-  window.showSaveFilePicker = async () => handle;
+  window.showSaveFilePicker = async (options) => {
+    window.suggestedName = options.suggestedName;
+    return handle;
+  };
   window.showOpenFilePicker = async () => [handle];
 }
 /** Lee o cambia lo guardado sin pasar por la aplicación. */

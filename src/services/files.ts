@@ -23,7 +23,7 @@ const browser = window as typeof window & {
   showSaveFilePicker?: (options: object) => Promise<FileSystemFileHandle>;
 };
 const types = [
-  { description: 'Proyecto NODRA', accept: { 'application/json': ['.json', '.nodra'] } },
+  { description: 'Proyecto NODRA', accept: { 'application/json': ['.nodra', '.json'] } },
 ];
 /** Deja un texto en el portapapeles. Devuelve si se ha podido. */
 export async function copyText(text: string) {
@@ -87,7 +87,7 @@ export async function pickProject(): Promise<PickedFile> {
     const { name, text } = await contentOf(ref);
     return { name, text, file: { ref, stamp: fingerprint(text) } };
   }
-  const file = await pickFile('.json,.nodra,application/json');
+  const file = await pickFile('.nodra,.json,application/json');
   return { name: file.name, text: await file.text() };
 }
 
@@ -140,7 +140,7 @@ export async function writeProject(doc: ProjectDocument, { as, overFile }: Write
   const known = as ? undefined : files.get(doc.id);
   if (!desktop && !as && !known) return;
   const text = serializeProject(doc);
-  const name = fileName(doc.name, '.json');
+  const name = fileName(doc.name, '.nodra');
   const expected = overFile ? undefined : known?.stamp;
   if (desktop) {
     const saved = await host<{ file: string; stamp: string; changed?: boolean }>('save', {

@@ -54,11 +54,11 @@ Rectángulos, elipses, textos, marcos, pluma, pincel y componentes reutilizables
 - **Imagen** PNG a tamaño normal, doble o triple, y SVG. Salen como se ven en el lienzo.
 - **Código** en React con Tailwind o en HTML con CSS.
 - **Encargo para Claude Code**: un ZIP con la lista de cambios escrita y las imágenes de antes y después. También puedes copiar solo el texto.
-- **Proyecto** en JSON, para seguir editando en otro equipo.
+- **Proyecto** (`.nodra`), para seguir editando en otro equipo.
 
 ## Guardar y recuperar
 
-**Ctrl+S** guarda el proyecto en el archivo que elijas (`.json`); en Windows, la versión anterior se conserva al lado con el sufijo `.nodra.bak`. Si la ventana se cierra de golpe, NODRA recupera lo que quedó sin guardar al volver a abrirla. Los proyectos recientes están en **Inicio**.
+**Ctrl+S** guarda el proyecto en el archivo que elijas (`.nodra`; los `.json` de versiones anteriores se abren y se guardan igual). En el programa de Windows, un doble clic en un `.nodra` lo abre. En Windows, la versión anterior se conserva al lado con el sufijo `.nodra.bak`. Si la ventana se cierra de golpe, NODRA recupera lo que quedó sin guardar al volver a abrirla. Los proyectos recientes están en **Inicio**.
 
 En Windows los datos del editor viven en `%LOCALAPPDATA%\NODRA` y siguen ahí si desinstalas el programa. En el navegador dependen de sus datos de navegación: guarda un archivo de cada proyecto importante.
 

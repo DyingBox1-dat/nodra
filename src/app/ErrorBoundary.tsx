@@ -40,7 +40,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
               onClick={() =>
                 download(
                   serializeProject(doc),
-                  fileName(doc.name, ' (copia).json'),
+                  fileName(doc.name, ' (copia).nodra'),
                   'application/json'
                 )
               }

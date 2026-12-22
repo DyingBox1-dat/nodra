@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Linq;
@@ -23,22 +24,40 @@ internal sealed class Nodra : Form
     const string Home = "https://nodra.invalid/index.html";
     const string Policy = "default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; " +
         "font-src data:; img-src data: blob:; worker-src blob:; connect-src blob: data:; base-uri 'none'; form-action 'none'";
-    static readonly string[] Exports = { ".json", ".png", ".svg", ".txt", ".tsx", ".html", ".zip" };
+    static readonly string[] Exports = { ".nodra", ".json", ".png", ".svg", ".txt", ".tsx", ".html", ".zip" };
 
     readonly WebView2 view = new WebView2();
     readonly Store store = new Store();
     Bridge bridge;
+    Files files;
     WebProject project;
     bool loaded, asked, answered, approved;
     int downloads;
+    /// <summary>Marca la ventana para que otra copia del programa la encuentre.</summary>
+    readonly string instance;
+    /// <summary>Proyectos que Windows pide abrir. Esperan a que la página diga que está lista.</summary>
+    readonly Queue<string> incoming = new Queue<string>();
+    bool ready, delivering;
 
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr handle);
     [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr handle, int command);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr handle);
 
+    // Para que la segunda copia del programa pase a la primera el archivo elegido.
+    const int WM_COPYDATA = 0x004A, ProjectPath = 0x4E4F4441;
+    delegate bool EachWindow(IntPtr handle, IntPtr context);
+    [StructLayout(LayoutKind.Sequential)]
+    struct CopyData { public IntPtr Kind; public int Length; public IntPtr Data; }
+    [DllImport("user32.dll")] static extern bool EnumWindows(EachWindow each, IntPtr context);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool SetProp(IntPtr handle, string name, IntPtr value);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr GetProp(IntPtr handle, string name);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr RemoveProp(IntPtr handle, string name);
+    [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr handle, int message, IntPtr a, ref CopyData data, uint flags, uint timeout, out IntPtr result);
+
     [STAThread]
-    static void Main()
+    static void Main(string[] args)
     {
+        var chosen = args.Select(Files.Project).Where(path => path != null).ToArray();
         bool first;
         // Una sola ventana por persona. Con otro perfil (las pruebas) puede haber otra a la vez.
         string instance = @"Local\NODRA.Editor.80EDA772";
@@ -47,24 +66,42 @@ internal sealed class Nodra : Form
             instance += "." + Path.GetFullPath(profile).TrimEnd('\\').ToUpperInvariant().GetHashCode().ToString("X8");
         using (var single = new Mutex(true, instance, out first))
         {
-            if (!first) { ShowOther(); return; }
+            if (!first) { HandOver(instance, chosen); return; }
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            using (var window = new Nodra()) Application.Run(window);
+            using (var window = new Nodra(instance, chosen)) Application.Run(window);
         }
     }
-    static void ShowOther()
+    /// <summary>Ya hay una ventana: se trae delante y se le pasan los archivos elegidos.</summary>
+    static void HandOver(string instance, string[] paths)
     {
-        var self = System.Diagnostics.Process.GetCurrentProcess();
-        var other = System.Diagnostics.Process.GetProcessesByName(self.ProcessName)
-            .FirstOrDefault(p => p.Id != self.Id && p.SessionId == self.SessionId && p.MainWindowHandle != IntPtr.Zero);
-        if (other == null) return;
-        if (IsIconic(other.MainWindowHandle)) ShowWindowAsync(other.MainWindowHandle, 9);
-        SetForegroundWindow(other.MainWindowHandle);
+        IntPtr window = IntPtr.Zero;
+        // La otra copia puede estar arrancando todavía: se espera un poco a que tenga ventana.
+        for (int tries = 0; tries < 100 && window == IntPtr.Zero; tries++)
+        {
+            if (tries > 0) Thread.Sleep(100);
+            EnumWindows((handle, context) =>
+            {
+                if (GetProp(handle, instance) == IntPtr.Zero) return true;
+                window = handle;
+                return false;
+            }, IntPtr.Zero);
+        }
+        if (window == IntPtr.Zero) return;
+        if (IsIconic(window)) ShowWindowAsync(window, 9);
+        SetForegroundWindow(window);
+        foreach (var path in paths)
+        {
+            var data = new CopyData { Kind = (IntPtr)ProjectPath, Length = path.Length * 2, Data = Marshal.StringToHGlobalUni(path) };
+            try { IntPtr result; SendMessageTimeout(window, WM_COPYDATA, IntPtr.Zero, ref data, 2, 5000, out result); }
+            finally { Marshal.FreeHGlobal(data.Data); }
+        }
     }
 
-    Nodra()
+    Nodra(string instance, string[] paths)
     {
+        this.instance = instance;
+        foreach (var path in paths) incoming.Enqueue(path);
         Text = "NODRA";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         BackColor = Color.FromArgb(14, 15, 18);
@@ -76,6 +113,47 @@ internal sealed class Nodra : Form
         Shown += Start;
         Resize += (s, e) => { Rest(view, WindowState == FormWindowState.Minimized); if (project != null) project.Rest(); };
         FormClosing += AskToClose;
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        SetProp(Handle, instance, (IntPtr)1);
+    }
+    protected override void OnHandleDestroyed(EventArgs e)
+    {
+        RemoveProp(Handle, instance);
+        base.OnHandleDestroyed(e);
+    }
+    protected override void WndProc(ref System.Windows.Forms.Message message)
+    {
+        if (message.Msg == WM_COPYDATA)
+        {
+            var data = (CopyData)Marshal.PtrToStructure(message.LParam, typeof(CopyData));
+            if (data.Kind == (IntPtr)ProjectPath && data.Length > 0 && data.Length < 65536)
+            {
+                // Se copia y se contesta ya: quien lo envía está esperando.
+                string path = Files.Project(Marshal.PtrToStringUni(data.Data, data.Length / 2));
+                message.Result = (IntPtr)1;
+                if (path != null) BeginInvoke(new Action(() => { incoming.Enqueue(path); Deliver(); }));
+                return;
+            }
+        }
+        base.WndProc(ref message);
+    }
+
+    /// <summary>Lleva a la página, de uno en uno, los proyectos que han ido llegando.</summary>
+    async void Deliver()
+    {
+        if (delivering) return;
+        delivering = true;
+        while (ready && incoming.Count > 0)
+        {
+            string path = incoming.Dequeue();
+            try { bridge.Send("open-file", await files.Read(path)); }
+            catch (Exception ex) { bridge.Send("open-file", new { name = Path.GetFileName(path), error = Bridge.Explain(ex) }); }
+        }
+        delivering = false;
     }
 
     /// <summary>Deja la ventana donde estaba la última vez, si esa pantalla sigue conectada.</summary>
@@ -122,7 +200,7 @@ internal sealed class Nodra : Form
             web.Settings.IsPasswordAutosaveEnabled = false;
             web.Settings.IsSwipeNavigationEnabled = false;
             web.NewWindowRequested += (s, e) => { e.Handled = true; };
-            web.NavigationStarting += (s, e) => { e.Cancel = e.Uri != Home; };
+            web.NavigationStarting += (s, e) => { e.Cancel = e.Uri != Home; if (!e.Cancel) ready = false; };
             web.DocumentTitleChanged += (s, e) => { Text = web.DocumentTitle; };
             web.DownloadStarting += Export;
             web.ProcessFailed += Restart;
@@ -146,7 +224,14 @@ internal sealed class Nodra : Form
             bridge = new Bridge(web, Home);
             bridge.On("close", Answer);
             bridge.On("read-text", Reader.Read);
-            new Files(this, store, bridge);
+            files = new Files(this, store, bridge);
+            // La página avisa cuando ya puede recibir archivos, también si se ha vuelto a cargar.
+            bridge.On("ready", message =>
+            {
+                ready = true;
+                BeginInvoke(new Action(Deliver));
+                return Task.FromResult<object>(null);
+            });
             project = new WebProject(this, store, bridge, view, environment);
             web.Navigate(Home);
         }
@@ -182,6 +267,7 @@ internal sealed class Nodra : Form
     void Restart(object sender, CoreWebView2ProcessFailedEventArgs e)
     {
         if (approved) return;
+        ready = false;
         if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited)
             BeginInvoke(new Action(() => { project.Close(); view.CoreWebView2.Navigate(Home); }));
         // Sin el motor no hay dónde volver a abrirlo.

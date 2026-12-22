@@ -18,6 +18,8 @@ La mayor puesta al día hasta ahora. Los proyectos de versiones anteriores se ab
 
 **Lo que ves es lo que sale.** PNG, SVG, React y HTML nacen de la misma descripción que el lienzo, así que ya no se pierden sombras, recortes, alineaciones ni tipos de letra. El PNG puede salir al doble o al triple de tamaño.
 
+**Archivos.** Los proyectos se guardan como `.nodra` y, en Windows, un doble clic los abre (con NODRA cerrado o ya abierto). Los `.json` de antes se abren y se guardan como siempre.
+
 **Más tranquilo**
 
 - Si el programa se cierra de golpe, al volver recupera lo que no estaba guardado. Si lo que falla es solo la página del editor, vuelve sola; si es la web conectada, sigue ahí todo lo que habías cambiado.

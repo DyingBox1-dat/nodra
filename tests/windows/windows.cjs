@@ -54,10 +54,8 @@ function extract() {
 const HOME = 'https://nodra.invalid/index.html';
 const exe = process.argv.includes('--exe') ? path.resolve('windows/build/NODRA.exe') : extract();
 
-/** Abre el programa, hace la prueba y lo cierra como una persona: con la X. */
-async function run(name, check) {
-  const started = Date.now();
-  const child = spawn(exe, [], {
+const launch = (args) =>
+  spawn(exe, args, {
     cwd: path.dirname(exe),
     env: {
       ...process.env,
@@ -66,6 +64,24 @@ async function run(name, check) {
         '--remote-debugging-port=0 --remote-debugging-address=127.0.0.1',
     },
   });
+/** Abre NODRA otra vez, como un doble clic con el programa ya abierto. */
+const again = (...args) =>
+  new Promise((resolve, reject) => {
+    const other = launch(args);
+    const timer = setTimeout(() => {
+      other.kill();
+      reject(new Error('La segunda copia no se ha cerrado.'));
+    }, 15000);
+    other.on('exit', (code) => {
+      clearTimeout(timer);
+      resolve(code);
+    });
+  });
+
+/** Abre el programa, hace la prueba y lo cierra como una persona: con la X. */
+async function run(name, check, args = []) {
+  const started = Date.now();
+  const child = launch(args);
   const ended = new Promise((resolve) => child.on('exit', resolve));
   const errors = [];
   let browser;
@@ -387,6 +403,60 @@ const saveTitle = 'Guardar proyecto NODRA';
       await id('ask-save').click();
       return true;
     }
+  );
+  // Doble clic en un proyecto: Windows abre NODRA con la ruta, esté cerrado o abierto.
+  const named = (name) => {
+    const project = path.join(temp, name + '.nodra');
+    fs.writeFileSync(project, JSON.stringify({ ...JSON.parse(read()), name }));
+    return project;
+  };
+  const cold = named('Diseño con doble clic');
+  const warm = named('Segundo diseño');
+  await run(
+    'doble clic en un .nodra, con el programa cerrado y abierto',
+    async ({ page, key, tabs, saved, dirty, dialog }) => {
+      const shown = (name) => page.waitForFunction((name) => document.title.includes(name), name);
+      await shown('Diseño con doble clic');
+      assert.equal(await tabs(), 2);
+      await page.evaluate(() => {
+        window.fromWindows = [];
+        window.chrome.webview.addEventListener('message', ({ data }) =>
+          window.fromWindows.push(JSON.stringify(data))
+        );
+      });
+      assert.equal(await again(warm), 0);
+      await shown('Segundo diseño');
+      assert.equal(await tabs(), 3);
+      // Abrirlo otra vez solo lo enseña.
+      assert.equal(await again(cold), 0);
+      await shown('Diseño con doble clic');
+      await page.getByText('Ese archivo ya estaba abierto.').waitFor();
+      assert.equal(await tabs(), 3);
+      // Lo que no es un proyecto que exista no llega a la página.
+      await again(path.join(temp, 'no-existe.nodra'), path.join(temp, 'salida.png'));
+      await delay(500);
+      assert.equal(await tabs(), 3);
+      // La página recibe el contenido y una ficha, nunca la ruta.
+      const known = await page.evaluate(
+        () => window.fromWindows.join() + JSON.stringify(localStorage)
+      );
+      assert.ok(!known.includes(path.basename(temp)), 'La página ha recibido una ruta');
+
+      // Guardar escribe en el mismo archivo, sin preguntar dónde.
+      const before = fs.readFileSync(cold, 'utf8');
+      await page.locator('[data-geometry="input"]').first().click();
+      await key('ArrowRight');
+      await dirty();
+      await key('Control+s');
+      await saved();
+      assert.notEqual(fs.readFileSync(cold, 'utf8'), before);
+      // Y «Guardar como» propone la terminación .nodra.
+      await key('Control+Shift+s');
+      dialog(saveTitle, path.join(temp, 'Copia'));
+      await saved();
+      assert.ok(fs.existsSync(path.join(temp, 'Copia.nodra')));
+    },
+    [cold]
   );
   // Si algo falla, la carpeta se queda para poder mirarla.
   fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });

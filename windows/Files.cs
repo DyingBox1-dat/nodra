@@ -8,7 +8,7 @@ using System.Windows.Forms;
 /// <summary>Abrir y guardar proyectos con las ventanas de Windows.</summary>
 internal sealed class Files
 {
-    const string Filter = "Proyecto NODRA|*.json;*.nodra";
+    const string Filter = "Proyecto NODRA|*.nodra;*.json";
     readonly Form window;
     readonly Store store;
     bool asking;
@@ -21,9 +21,14 @@ internal sealed class Files
         bridge.On("save", Save);
     }
 
-    async Task<object> Open(Message message)
+    Task<object> Open(Message message)
     {
-        string path = Ask(new OpenFileDialog { Title = "Abrir proyecto NODRA", Filter = Filter });
+        return Read(Ask(new OpenFileDialog { Title = "Abrir proyecto NODRA", Filter = Filter }));
+    }
+
+    /// <summary>El contenido de un proyecto. La página recibe una ficha, nunca la ruta.</summary>
+    public async Task<object> Read(string path)
+    {
         Check(path);
         byte[] content = await Task.Run(() => File.ReadAllBytes(path));
         string text;
@@ -45,8 +50,8 @@ internal sealed class Files
             path = Ask(new SaveFileDialog
             {
                 Title = "Guardar proyecto NODRA",
-                FileName = Path.GetFileName(message.Text("name") ?? "Proyecto NODRA.json"),
-                DefaultExt = "json",
+                FileName = Path.GetFileName(message.Text("name") ?? "Proyecto NODRA.nodra"),
+                DefaultExt = "nodra",
                 Filter = Filter,
                 OverwritePrompt = true
             });
@@ -88,7 +93,25 @@ internal sealed class Files
 
     static void Check(string path)
     {
+        if (!IsProject(path)) throw new IOException("Los proyectos de NODRA terminan en .nodra o .json.");
+    }
+    static bool IsProject(string path)
+    {
         string kind = Path.GetExtension(path).ToLowerInvariant();
-        if (kind != ".json" && kind != ".nodra") throw new IOException("Los proyectos de NODRA terminan en .json o .nodra.");
+        return kind == ".nodra" || kind == ".json";
+    }
+
+    /// <summary>
+    /// Lo que llega de fuera (un doble clic u otra copia del programa): la ruta completa
+    /// si es un proyecto que existe, y si no, nada.
+    /// </summary>
+    public static string Project(string path)
+    {
+        try
+        {
+            string full = Path.GetFullPath(path);
+            return IsProject(full) && File.Exists(full) ? full : null;
+        }
+        catch (Exception) { return null; }
     }
 }

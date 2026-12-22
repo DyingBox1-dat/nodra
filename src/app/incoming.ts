@@ -87,7 +87,7 @@ export async function importFiles(files: File[]) {
   } else if (project) {
     closeDialog();
     await openText(await project.text(), project.name);
-  } else if (files.length) toast('NODRA abre imágenes y proyectos en formato JSON.');
+  } else if (files.length) toast('NODRA abre imágenes y proyectos .nodra o .json.');
 }
 
 /** Detecta las regiones de la imagen elegida o, si no hay, de la última captura. */

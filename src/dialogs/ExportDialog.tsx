@@ -189,10 +189,10 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
             {...card}
             id="json"
             icon={FileJson}
-            title="Proyecto (.JSON)"
+            title="Proyecto (.NODRA)"
             text="Para seguir editando"
             onClick={() =>
-              make('json', '.json', () => Promise.resolve(serializeProject(withView(doc))))
+              make('json', '.nodra', () => Promise.resolve(serializeProject(withView(doc))))
             }
           />
         </div>

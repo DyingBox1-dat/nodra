@@ -81,7 +81,8 @@ internal sealed class Bridge
         return fields;
     }
 
-    static string Explain(Exception ex)
+    /// <summary>El fallo contado para quien usa el programa.</summary>
+    public static string Explain(Exception ex)
     {
         if (ex is UnauthorizedAccessException) return "Windows no permite usar ese archivo. Comprueba que no sea de solo lectura.";
         if (ex is DirectoryNotFoundException) return "La carpeta ya no está en su sitio.";
