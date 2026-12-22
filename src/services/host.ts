@@ -48,3 +48,15 @@ export function onHost<T>(event: string, listener: (data: T) => void) {
 }
 export const isCancel = (error: unknown) =>
   error instanceof DOMException && error.name === 'AbortError';
+
+const reported = new Set<string>();
+/** Apunta un fallo en el registro del programa de Windows. En el navegador no hay dónde. */
+export function logError(error: unknown) {
+  if (!webview || isCancel(error)) return;
+  const text =
+    error instanceof Error ? (error.stack ?? `${error.name}: ${error.message}`) : String(error);
+  // El mismo fallo repetido (uno por dibujo, por ejemplo) no dice nada más.
+  if (reported.has(text) || reported.size >= 20) return;
+  reported.add(text);
+  void host('log', { text }).catch(() => {});
+}

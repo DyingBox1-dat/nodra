@@ -62,6 +62,10 @@ Rectángulos, elipses, textos, marcos, pluma, pincel y componentes reutilizables
 
 En Windows los datos del editor viven en `%LOCALAPPDATA%\NODRA` y siguen ahí si desinstalas el programa. En el navegador dependen de sus datos de navegación: guarda un archivo de cada proyecto importante.
 
+## Si algo falla
+
+En Windows, **Ayuda → Copiar datos para pedir ayuda** copia la versión de NODRA, de Windows y los últimos fallos, para pegarlos donde pidas ayuda. No lleva nombres, rutas ni textos de tus proyectos. El registro completo está en `%LOCALAPPDATA%\NODRA\registro.txt`.
+
 ## Teclado y ratón
 
 **F1** enseña todos los atajos y **Ctrl+K** busca cualquier acción por su nombre. Los más usados:

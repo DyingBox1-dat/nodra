@@ -189,6 +189,7 @@ internal sealed class WebProject
         };
         web.ProcessFailed += (s, e) =>
         {
+            Log.Write("web conectada", e.ProcessFailedKind + " " + e.Reason + " código " + e.ExitCode);
             if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited)
                 State(false, "La web se ha cerrado por un fallo. Vuelve a cargarla.");
         };

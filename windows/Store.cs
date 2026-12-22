@@ -20,13 +20,18 @@ internal sealed class Store
     readonly List<KeyValuePair<string, string>> chosen = new List<KeyValuePair<string, string>>();
     public string Window { get; private set; }
 
-    public Store()
+    /// <summary>Donde vive todo lo de NODRA. Las pruebas usan un perfil aparte para no tocar lo de verdad.</summary>
+    public static string DataFolder()
     {
-        // Las pruebas usan un perfil aparte para no tocar los datos de verdad.
         string profile = Environment.GetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER");
-        Folder = String.IsNullOrWhiteSpace(profile)
+        return String.IsNullOrWhiteSpace(profile)
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NODRA")
             : Path.GetFullPath(profile);
+    }
+
+    public Store()
+    {
+        Folder = DataFolder();
         file = Path.Combine(Folder, "ajustes.json");
         Window = "";
         try

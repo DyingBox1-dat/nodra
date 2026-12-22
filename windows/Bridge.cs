@@ -63,7 +63,12 @@ internal sealed class Bridge
             }
         }
         catch (OperationCanceledException) { reply = Store.Json.Serialize(new { request, cancelled = true }); }
-        catch (Exception ex) { reply = Store.Json.Serialize(new { request, error = Explain(ex) }); }
+        catch (Exception ex)
+        {
+            // Solo el tipo: el mensaje puede llevar el nombre de un archivo.
+            Log.Write("acción " + message.Text("action"), ex.GetType().Name + " 0x" + ex.HResult.ToString("X8"));
+            reply = Store.Json.Serialize(new { request, error = Explain(ex) });
+        }
         Post(reply);
     }
 

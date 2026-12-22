@@ -1,6 +1,7 @@
 import { Component, type ReactNode } from 'react';
 import { serializeProject } from '../core/project';
 import { download, fileName } from '../services/files';
+import { logError } from '../services/host';
 import { canvas } from '../state/canvas';
 import { ui } from '../state/ui';
 import { activeDocument, showHome, undo } from '../state/workspace';
@@ -14,6 +15,9 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
   state: { error: Error | null } = { error: null };
   static getDerivedStateFromError(error: Error) {
     return { error };
+  }
+  componentDidCatch(error: Error) {
+    logError(error);
   }
   private retry = (change?: () => void) => {
     canvas.set({ editing: null, gesture: null });

@@ -57,6 +57,8 @@ internal sealed class Nodra : Form
     [STAThread]
     static void Main(string[] args)
     {
+        Log.Open(Store.DataFolder());
+        WatchFailures();
         var chosen = args.Select(Files.Project).Where(path => path != null).ToArray();
         bool first;
         // Una sola ventana por persona. Con otro perfil (las pruebas) puede haber otra a la vez.
@@ -72,6 +74,28 @@ internal sealed class Nodra : Form
             using (var window = new Nodra(instance, chosen)) Application.Run(window);
         }
     }
+    /// <summary>Lo que nadie atrapa queda apuntado antes de que se pierda.</summary>
+    static void WatchFailures()
+    {
+        bool told = false;
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+        Application.ThreadException += (s, e) =>
+        {
+            Log.Failure("programa", e.Exception);
+            // Un solo aviso: si algo falla una y otra vez, no se repite.
+            if (told) return;
+            told = true;
+            MessageBox.Show("Algo ha fallado en NODRA. Si no responde bien, ciérrala y vuelve a abrirla: los cambios sin guardar se recuperan.",
+                "NODRA", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        };
+        AppDomain.CurrentDomain.UnhandledException += (s, e) =>
+        {
+            var ex = e.ExceptionObject as Exception;
+            if (ex != null) Log.Failure("programa", ex);
+        };
+        TaskScheduler.UnobservedTaskException += (s, e) => Log.Failure("programa", e.Exception);
+    }
+
     /// <summary>Ya hay una ventana: se trae delante y se le pasan los archivos elegidos.</summary>
     static void HandOver(string instance, string[] paths)
     {
@@ -224,6 +248,12 @@ internal sealed class Nodra : Form
             bridge = new Bridge(web, Home);
             bridge.On("close", Answer);
             bridge.On("read-text", Reader.Read);
+            bridge.On("log", message =>
+            {
+                Log.Write("editor", message.Text("text"));
+                return Task.FromResult<object>(null);
+            });
+            bridge.On("help-data", message => Task.FromResult<object>(new { text = Log.Report(environment.BrowserVersionString) }));
             files = new Files(this, store, bridge);
             // La página avisa cuando ya puede recibir archivos, también si se ha vuelto a cargar.
             bridge.On("ready", message =>
@@ -258,6 +288,7 @@ internal sealed class Nodra : Form
     }
     void Failure(string message)
     {
+        Log.Write("programa", message);
         if (IsDisposed) return;
         MessageBox.Show(this, message, "NODRA", MessageBoxButtons.OK, MessageBoxIcon.Error);
         approved = true;
@@ -268,6 +299,7 @@ internal sealed class Nodra : Form
     {
         if (approved) return;
         ready = false;
+        Log.Write("vista", e.ProcessFailedKind + " " + e.Reason + " código " + e.ExitCode);
         if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited)
             BeginInvoke(new Action(() => { project.Close(); view.CoreWebView2.Navigate(Home); }));
         // Sin el motor no hay dónde volver a abrirlo.

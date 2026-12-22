@@ -4,6 +4,7 @@
 const { chromium } = require('playwright');
 const { spawn, execFileSync } = require('node:child_process');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const { setTimeout: delay } = require('node:timers/promises');
@@ -123,6 +124,7 @@ async function run(name, check, args = []) {
       ]);
     const finish = await check({
       ...app,
+      errors,
       reach,
       crash,
       close,
@@ -458,6 +460,44 @@ const saveTitle = 'Guardar proyecto NODRA';
     },
     [cold]
   );
+  await run('registro de fallos: sin rutas ni nombres, y datos para pedir ayuda', async (app) => {
+    const { page, errors } = app;
+    // Un fallo a propósito, con lo que no debe salir nunca: un nombre y una ruta.
+    await page.evaluate(() =>
+      setTimeout(() => {
+        throw new Error(
+          "no se pudo abrir 'Presupuesto secreto' en C:\\Users\\Persona Privada\\Clientes\\a.nodra"
+        );
+      })
+    );
+    await delay(500);
+    errors.length = 0;
+    await page.evaluate(() => {
+      navigator.clipboard.writeText = async (text) => (window.copied = text);
+    });
+    await page.getByRole('button', { name: 'Ayuda', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Copiar datos para pedir ayuda' }).click();
+    await page.getByText('Copiado. Ya puedes pegarlo').waitFor();
+    const report = await page.evaluate(() => window.copied);
+    assert.match(
+      report,
+      /^NODRA \d+\.\d+\.\d+\r?\nWindows 1[01] \(compilación \d+, 64 bits\)\r?\nWebView2 \d+\./
+    );
+    assert.match(report, /\[editor\] Error: no se pudo abrir … en \(ruta\)/);
+    // Las caídas de las pruebas anteriores también quedaron apuntadas.
+    assert.match(report, /\[vista\] RenderProcessExited/);
+    const log = fs.readFileSync(path.join(profile, 'registro.txt'), 'utf8');
+    for (const secret of [
+      'Presupuesto',
+      'Persona',
+      'Clientes',
+      path.basename(temp),
+      os.userInfo().username,
+    ]) {
+      assert.ok(!report.includes(secret), 'En los datos para pedir ayuda sale ' + secret);
+      assert.ok(!log.includes(secret), 'En el registro sale ' + secret);
+    }
+  });
   // Si algo falla, la carpeta se queda para poder mirarla.
   fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
 })().catch((error) => {

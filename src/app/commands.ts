@@ -4,9 +4,20 @@ import { actualSize, fitSelection, fitView, zoomBy } from '../canvas/camera';
 import { deselect, extractRegion } from '../canvas/gestures';
 import { canvas } from '../state/canvas';
 import { swapColors } from '../state/paint';
+import { copyText } from '../services/files';
+import { desktop, host } from '../services/host';
 import { openFile, openSample, save, toggleRecovery } from '../state/session';
 import { canConvert, convertToText } from '../state/text';
-import { leaveWeb, openDialog, setMode, setTool, toggle, toggleTheme, ui } from '../state/ui';
+import {
+  leaveWeb,
+  openDialog,
+  setMode,
+  setTool,
+  toast,
+  toggle,
+  toggleTheme,
+  ui,
+} from '../state/ui';
 import { pick, redoWeb, saveStyles, undoWeb, unsavedFiles, web } from '../state/web';
 import { reloadPage } from '../services/page';
 import {
@@ -484,7 +495,31 @@ export const COMMANDS: Command[] = [
     run: () => openDialog({ type: 'help' }),
   },
   { id: 'sample', label: 'Abrir el proyecto de ejemplo', section: 'Ayuda', run: openSample },
+  // Solo en el programa de Windows: es el único que apunta los fallos.
+  ...(desktop
+    ? [
+        {
+          id: 'help-data',
+          label: 'Copiar datos para pedir ayuda',
+          section: 'Ayuda' as const,
+          run: copyHelpData,
+        },
+      ]
+    : []),
 ];
+
+async function copyHelpData() {
+  try {
+    const { text } = await host<{ text: string }>('help-data');
+    toast(
+      (await copyText(text))
+        ? 'Copiado. Ya puedes pegarlo donde pidas ayuda: no lleva tus proyectos.'
+        : 'No se pudo copiar al portapapeles.'
+    );
+  } catch {
+    toast('No se pudo preparar la información.');
+  }
+}
 
 export function togglePreview() {
   deselect();

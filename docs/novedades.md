@@ -24,6 +24,7 @@ La mayor puesta al día hasta ahora. Los proyectos de versiones anteriores se ab
 
 - Si el programa se cierra de golpe, al volver recupera lo que no estaba guardado. Si lo que falla es solo la página del editor, vuelve sola; si es la web conectada, sigue ahí todo lo que habías cambiado.
 - Un proyecto dañado ya no impide abrir los demás, y se puede descargar lo que quede de él.
+- Si algo falla en Windows, queda apuntado en un registro pequeño. **Ayuda → Copiar datos para pedir ayuda** lo copia, sin nombres ni rutas de tus proyectos.
 - Ninguna versión de un proyecto sustituye a otra sin preguntar: ni con dos ventanas, ni si el archivo ha cambiado por fuera.
 
 **Más ligero**
