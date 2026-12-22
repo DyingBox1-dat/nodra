@@ -102,11 +102,9 @@ Vite ya está en la 8. Estas dos se miraron y se dejaron:
 - `typescript` 7: `typescript-eslint` solo admite hasta la 6.0, así que `npm run lint` dejaría de funcionar. Probar cuando la admita.
 - `lucide-react` 1: compila sin cambios, pero el HTML crece 6 KB y no aporta nada que se use.
 
-## 10. Repaso de accesibilidad
+## 10. Accesibilidad: lo que falta
 
-- Recorre las tareas principales con Narrador de Windows: importar, crear capas, cambiar un color, guardar.
-- Modo de contraste alto de Windows (`forced-colors`): que se vean la selección, el foco y los tiradores.
-- Letra ampliada al 200 % en la ventana de 1366 × 768.
+Falta recorrer con el Narrador de Windows las tareas principales (importar, crear capas, cambiar un color, guardar): las pruebas comprueban que cada control tiene nombre, no cómo suena.
 
 ## Ideas para más adelante
 

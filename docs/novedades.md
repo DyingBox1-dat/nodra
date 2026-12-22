@@ -8,6 +8,8 @@ La mayor puesta al día hasta ahora. Los proyectos de versiones anteriores se ab
 
 **Mis piezas.** Guarda una capa o un grupo desde «Activos» o el menú Edición y úsalo en cualquier proyecto de este equipo.
 
+**Accesibilidad.** En el contraste alto de Windows el diseño conserva sus colores y se ve qué está elegido. Con la letra al 200 % la barra de arriba ya no se monta.
+
 **Capturas**
 
 - Reconoce mucho mejor lo que hay en una pantalla. En 21 pantallas de prueba, a dos tamaños, acierta 1540 de 1578 elementos; la 2.8 acertaba 738.
