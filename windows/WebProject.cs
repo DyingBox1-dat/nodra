@@ -355,12 +355,29 @@ internal sealed class WebProject
             files
         };
     }
+    /// <summary>Componentes que llevan sus estilos dentro.</summary>
+    static readonly string[] Components = { ".vue", ".svelte", ".astro" };
+    static readonly Regex StyleContent = new Regex(@"(<style\b[^>]*>)[\s\S]*?(</style\s*>)", RegexOptions.IgnoreCase);
+    static bool IsStyle(string path) { return path.EndsWith(".css", StringComparison.OrdinalIgnoreCase); }
+    static bool IsComponent(string path)
+    {
+        return Components.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
+    }
+    static bool HasStyles(FileInfo file)
+    {
+        return file.Length < 2000000 && File.ReadAllText(file.FullName).IndexOf("<style", StringComparison.OrdinalIgnoreCase) >= 0;
+    }
+    /// <summary>Todo lo que no son estilos, que en un componente tiene que quedar igual.</summary>
+    static string Outside(string text) { return StyleContent.Replace(text, "$1$2"); }
+
     static List<string> Styles(string root)
     {
-        var found = new List<string>();
+        // Las hojas van delante: si hay demasiados archivos, se quedan ellas.
+        var sheets = new List<string>();
+        var components = new List<string>();
         var pending = new Queue<string>();
         pending.Enqueue(root);
-        for (int visited = 0; pending.Count > 0 && visited < 4000 && found.Count < 1000; visited++)
+        for (int visited = 0; pending.Count > 0 && visited < 4000 && sheets.Count + components.Count < 1000; visited++)
         {
             var folder = new DirectoryInfo(pending.Dequeue());
             try
@@ -372,14 +389,18 @@ internal sealed class WebProject
                     {
                         if (!item.Name.StartsWith(".") && !Skipped.Contains(item.Name)) pending.Enqueue(item.FullName);
                     }
-                    else if (item.Extension.Equals(".css", StringComparison.OrdinalIgnoreCase))
-                        found.Add(item.FullName.Substring(root.TrimEnd('\\').Length + 1).Replace('\\', '/'));
+                    else
+                    {
+                        var list = IsStyle(item.Name) ? sheets : IsComponent(item.Name) && HasStyles((FileInfo)item) ? components : null;
+                        if (list != null) list.Add(item.FullName.Substring(root.TrimEnd('\\').Length + 1).Replace('\\', '/'));
+                    }
                 }
             }
             catch (UnauthorizedAccessException) { /* Carpetas sin permiso: se saltan. */ }
             catch (IOException) { /* Ha desaparecido mientras se miraba. */ }
         }
-        return found;
+        sheets.AddRange(components);
+        return sheets;
     }
 
     static readonly UTF8Encoding Strict = new UTF8Encoding(false, true);
@@ -387,20 +408,21 @@ internal sealed class WebProject
     {
         string path = Inside(message.Text("folder"), message.Text("path"));
         string name = Path.GetFileName(path).ToLowerInvariant();
-        if (!name.EndsWith(".css") && name != "package.json") throw new IOException("NODRA solo lee los estilos del proyecto.");
+        if (!IsStyle(name) && !IsComponent(name) && name != "package.json") throw new IOException("NODRA solo lee los estilos del proyecto.");
         if (new FileInfo(path).Length > 8000000) throw new IOException("El archivo es demasiado grande.");
         return new { text = await Task.Run(() => File.ReadAllText(path, Strict)) };
     }
 
     /// <summary>
-    /// Cambia un archivo de estilos. La página dice qué esperaba encontrar: si alguien lo ha
-    /// cambiado entretanto no se toca. Antes de escribir se guarda una copia fuera del proyecto.
+    /// Cambia un archivo de estilos o los estilos de un componente, sin tocar lo demás. La página
+    /// dice qué esperaba encontrar: si alguien lo ha cambiado entretanto no se toca. Antes de
+    /// escribir se guarda una copia fuera del proyecto.
     /// </summary>
     async Task<object> Write(Message message)
     {
         string relative = message.Text("path"), path = Inside(message.Text("folder"), relative), text = message.Text("text");
-        if (!path.EndsWith(".css", StringComparison.OrdinalIgnoreCase) || text == null)
-            throw new IOException("NODRA solo cambia archivos de estilos.");
+        if (!IsStyle(path) && !IsComponent(path) || text == null)
+            throw new IOException("NODRA solo cambia estilos.");
         string root = Root(message.Text("folder"));
         string copy = Path.Combine(store.Folder, "Copias", Path.GetFileName(root.TrimEnd('\\')),
             DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss"), relative.Replace('/', '\\'));
@@ -410,6 +432,8 @@ internal sealed class WebProject
             bool mark = current.Length > 2 && current[0] == 0xEF && current[1] == 0xBB && current[2] == 0xBF;
             string now = Strict.GetString(current, mark ? 3 : 0, current.Length - (mark ? 3 : 0));
             if (now != message.Text("expected")) throw new IOException("El archivo ha cambiado fuera de NODRA.");
+            if (IsComponent(path) && Outside(now) != Outside(text))
+                throw new IOException("En un componente, NODRA solo cambia sus estilos.");
             Directory.CreateDirectory(Path.GetDirectoryName(copy));
             File.WriteAllBytes(copy, current);
             Store.Write(path, text, mark, null);

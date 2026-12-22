@@ -265,3 +265,56 @@ describe('encargo', () => {
     expect(rules[0].changes).toEqual([{ name: 'color', from: 'red', to: 'pink' }]);
   });
 });
+
+describe('estilos dentro de un componente', () => {
+  const VUE = [
+    '<template><p class="pie">Hola</p></template>',
+    "<script setup>const x = '<style>.pie { color: red }</style>';</script>",
+    '<!-- <style>.pie { color: red }</style> -->',
+    '<style scoped>',
+    '.pie {',
+    '  color: #333333;',
+    '}',
+    '.caja :deep(.titulo) { margin: 0 }',
+    '</style>',
+    '<style lang="scss">.pie { color: red }</style>',
+    '<style module>.pie { color: red }</style>',
+    '',
+  ].join('\r\n');
+  const own: Files = { 'src/Pie.vue': sourceFile(VUE, 'src/Pie.vue') };
+  const found = (selector: string, body: string, origin = '') =>
+    finder(own, [])(live(body, origin, 0, 1, selector));
+
+  it('solo cuentan las reglas de los estilos escritos en CSS', () => {
+    expect(own['src/Pie.vue'].rules.map((rule) => rule.selector)).toEqual([
+      '.pie',
+      '.caja :deep(.titulo)',
+    ]);
+  });
+  it('cambia esa línea y el resto queda igual', () => {
+    const target = ref('src/Pie.vue', 0, '.pie');
+    const edits = mergeEdits(own, [], target, [{ name: 'color', value: 'blue' }]);
+    expect(textOf(own, edits, 'src/Pie.vue')).toBe(VUE.replace('#333333', 'blue'));
+  });
+  it('encuentra la regla aunque el compilador le añada sus marcas', () => {
+    for (const selector of [
+      '.pie[data-v-7ba5bd90]',
+      '.pie.svelte-1tky8bj',
+      '.pie:where(.astro-J7PV25F6)',
+      '.pie[data-astro-cid-j7pv25f6]',
+    ])
+      expect(found(selector, 'color: #333333')?.path).toBe('src/Pie.vue');
+    expect(found('.caja[data-v-7ba5bd90] .titulo', 'margin: 0')?.path).toBe('src/Pie.vue');
+    expect(found('[data-v-7ba5bd90] .otra', 'margin: 0')).toBeNull();
+  });
+  it('un valor no puede cerrar los estilos y colar otra cosa', () => {
+    const target = ref('src/Pie.vue', 0, '.pie');
+    const value = '"</style><script>"';
+    expect(mergeEdits(own, [], target, [{ name: 'content', value }])).toEqual([]);
+  });
+  it('en Astro lo de arriba es código', () => {
+    const page =
+      "---\nconst a = '<style>.x { color: red }</style>';\n---\n<style>.y { top: 0 }</style>\n";
+    expect(sourceFile(page, 'Pagina.astro').rules.map((rule) => rule.selector)).toEqual(['.y']);
+  });
+});

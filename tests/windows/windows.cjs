@@ -10,7 +10,7 @@ const assert = require('node:assert/strict');
 const { setTimeout: delay } = require('node:timers/promises');
 const { helpers, results, root, version, watchErrors } = require('../ui/_app.cjs');
 const { checkNavigation } = require('../ui/navigation.cjs');
-const { BOTONES, site: createSite } = require('../ui/_site.cjs');
+const { BOTONES, site: createSite, PIE } = require('../ui/_site.cjs');
 
 process.chdir(root);
 fs.mkdirSync(results, { recursive: true });
@@ -283,7 +283,7 @@ const saveTitle = 'Guardar proyecto NODRA';
     await id('home-web').click();
     await page.getByRole('button', { name: 'Elegir la carpeta' }).click();
     dialog('Elige la carpeta de tu proyecto web', path.join(temp, 'tienda'));
-    await page.getByText('3 archivos de estilos').waitFor();
+    await page.getByText('4 archivos con estilos').waitFor();
     const opened = context.waitForEvent('page');
     await page.getByRole('button', { name: 'Tienda de prueba' }).click();
     const web = await opened;
@@ -368,6 +368,35 @@ const saveTitle = 'Guardar proyecto NODRA';
     await bar.fill((await bar.inputValue()).replace('index', 'contacto'));
     await key('Enter');
     await local.waitForFunction(() => document.title === 'Contacto');
+
+    // De un componente solo se escriben sus estilos; la marca y los finales de línea se quedan.
+    const ask = (action, data) =>
+      page.evaluate(
+        (message) =>
+          new Promise((done) => {
+            const listen = ({ data: reply }) => {
+              if (reply.request !== 'prueba') return;
+              window.chrome.webview.removeEventListener('message', listen);
+              done(reply);
+            };
+            window.chrome.webview.addEventListener('message', listen);
+            window.chrome.webview.postMessage({ ...message, request: 'prueba' });
+          }),
+        { ...data, action }
+      );
+    const { folder } = JSON.parse(await page.evaluate(() => localStorage.getItem('nodra-web')));
+    const component = path.join(temp, 'tienda', 'src', 'Pie.vue');
+    const bytes = (text) => Buffer.from('\uFEFF' + text);
+    fs.writeFileSync(component, bytes(PIE));
+    const place = { folder, path: 'src/Pie.vue' };
+    assert.equal((await ask('folder-read', place)).text, PIE);
+    const teal = PIE.replace('#333333', '#0f766e');
+    await ask('folder-write', { ...place, expected: PIE, text: teal });
+    assert.deepEqual(fs.readFileSync(component), bytes(teal));
+    const sneaky = teal.replace('<template>', '<template><script></script>');
+    const refused = await ask('folder-write', { ...place, expected: teal, text: sneaky });
+    assert.match(refused.error, /solo cambia sus estilos/);
+    assert.deepEqual(fs.readFileSync(component), bytes(teal));
     await page.getByRole('button', { name: 'Cerrar tienda' }).click();
   });
 

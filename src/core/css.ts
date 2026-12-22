@@ -139,6 +139,49 @@ export function parseCss(css: string) {
   read(css, 0, [], null, rules);
   return rules;
 }
+/* ------------------------------------- Estilos dentro de un componente --- */
+
+/** Comentarios, código y estilos de un componente, por el orden en que aparecen. */
+const PARTS = /<!--[\s\S]*?(?:-->|$)|<(script|style)(?=[\s/>])((?:"[^"]*"|'[^']*'|[^>"'])*)>/gi;
+/** En Astro, lo que va arriba entre «---» es código. */
+const FRONT = /^\uFEFF?\s*---\r?\n[\s\S]*?\r?\n---/;
+
+/**
+ * Dónde está el CSS de un archivo `.vue`, `.svelte` o `.astro`. Lo escrito en Sass o Less no
+ * es CSS, y los nombres de un bloque `module` cambian al compilar: esos se dejan.
+ */
+function styleBlocks(text: string) {
+  const blocks: { start: number; end: number }[] = [];
+  const parts = new RegExp(PARTS);
+  parts.lastIndex = FRONT.exec(text)?.[0].length ?? 0;
+  for (let match = parts.exec(text); match; match = parts.exec(text)) {
+    const [, tag, attributes] = match;
+    if (!tag || attributes.endsWith('/')) continue;
+    const close = new RegExp(`</${tag}\\s*>`, 'gi');
+    close.lastIndex = parts.lastIndex;
+    const end = close.exec(text);
+    if (!end) break;
+    const language = /\blang\s*=\s*["']?([\w-]*)/i.exec(attributes)?.[1] ?? '';
+    const plain =
+      /^(css|postcss|pcss)?$/i.test(language) && !/(^|\s)module(?![\w-])/i.test(attributes);
+    if (tag.toLowerCase() === 'style' && plain)
+      blocks.push({ start: parts.lastIndex, end: end.index });
+    parts.lastIndex = close.lastIndex;
+  }
+  return blocks;
+}
+/** Las reglas de un componente, con su sitio contado desde el principio del archivo. */
+export const parseComponent = (text: string) =>
+  styleBlocks(text).flatMap(({ start, end }) =>
+    parseCss(text.slice(start, end)).map(
+      (rule): Rule => ({
+        ...rule,
+        start: rule.start + start,
+        end: rule.end + start,
+      })
+    )
+  );
+
 /** Lee el contenido de una regla suelta. */
 function contentOf(body: string) {
   const rule: Rule = { selector: '', context: [], key: '', start: 0, end: 0, declarations: [] };

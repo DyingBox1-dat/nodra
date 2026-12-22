@@ -213,7 +213,7 @@ function Start() {
       <h1>{folder ? folder.name : 'Conecta tu web'}</h1>
       <p>
         {folder
-          ? `${folder.files.length} ${folder.files.length === 1 ? 'archivo' : 'archivos'} de estilos. Ahora elige cómo verla.`
+          ? `${folder.files.length} ${folder.files.length === 1 ? 'archivo' : 'archivos'} con estilos. Ahora elige cómo verla.`
           : 'Elige la carpeta de tu proyecto. NODRA abre la web, te deja elegir cualquier elemento y guarda los cambios en sus archivos de estilos.'}
       </p>
       <div className="flex gap-2">

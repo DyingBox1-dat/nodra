@@ -225,7 +225,7 @@ async function adopt(folder: Folder) {
   const texts = await Promise.all(
     folder.files.slice(0, 400).map(async (path) => {
       try {
-        return [path, sourceFile(await readFile(folder.folder, path))] as const;
+        return [path, sourceFile(await readFile(folder.folder, path), path)] as const;
       } catch {
         // Un archivo que no se puede leer no impide trabajar con los demás.
         return null;
@@ -560,7 +560,7 @@ async function reread(path: string) {
   const fresh = await readFile(folder.folder, path);
   const { files, edits, past, future, target, parked } = web.get();
   if (files[path]?.disk === fresh) return;
-  const before: Files = files[path] ? files : { ...files, [path]: sourceFile('') };
+  const before: Files = files[path] ? files : { ...files, [path]: sourceFile('', path) };
   const next = rebase(before, path, fresh);
   const now = next.carry(edits);
   // Lo que se quedó sin sitio puede volver a tenerlo.

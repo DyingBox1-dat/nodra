@@ -1,5 +1,5 @@
 // La web de ejemplo con la que se prueba el modo Proyecto: dos archivos de estilos y un CSS
-// Module, una variable, una regla compartida por dos botones y otra que no está en ningún archivo.
+// Module, un componente con sus estilos, una variable, una regla compartida por dos botones y otra que no está en ningún archivo.
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
@@ -9,7 +9,8 @@ const HTML = `<!doctype html><html lang="es"><title>Tienda de prueba</title>
 <style>.suelto { letter-spacing: 1px }</style>
 <main><h1 class="titulo suelto">Alta de clientes</h1>
 <div class="acciones"><button class="btn btn-primary">Guardar</button><button class="btn">Cancelar</button></div>
-<p class="_aviso_1x2y3_2">Faltan datos</p></main>`;
+<p class="_aviso_1x2y3_2">Faltan datos</p></main>
+<footer class="pie" data-v-7ba5bd90>Pie de la tienda</footer>`;
 const BASE = `/* Colores de la tienda */
 :root {
   --accent: #7c3aed; /* morado */
@@ -36,10 +37,38 @@ const AVISO = `/* Al compilar cambia de nombre */
 .aviso { margin: 20px 0; animation: entra 1ms; }
 `;
 
+// Con finales de línea de Windows y un «<style>» dentro del código, que no es un estilo.
+const PIE = [
+  '<template>',
+  '  <footer class="pie">Pie de la tienda</footer>',
+  '</template>',
+  '',
+  '<script setup>',
+  "const ejemplo = '<style>.pie { color: red }</style>';",
+  '</script>',
+  '',
+  '<style scoped>',
+  '.pie {',
+  '  color: #333333; /* gris */',
+  '  padding: 8px;',
+  '}',
+  '</style>',
+  '',
+].join('\r\n');
+
 /** Crea la web en una carpeta vacía y la pone en marcha en este equipo. */
 async function site(folder, port = 0) {
   fs.rmSync(folder, { recursive: true, force: true });
   fs.mkdirSync(path.join(folder, 'css'), { recursive: true });
+  fs.mkdirSync(path.join(folder, 'src'), { recursive: true });
+  const component = path.join(folder, 'src', 'Pie.vue');
+  fs.writeFileSync(component, PIE);
+  /** La página, con los estilos del componente como los entrega Vite. */
+  const page = () => {
+    const css = fs.readFileSync(component, 'utf8').split('<style scoped>')[1].split('</style>')[0];
+    const from = '/proyecto/src/Pie.vue?vue&type=style&index=0&lang.css';
+    return `${HTML}\n<style data-vite-dev-id="${from}">${css.replace('.pie', '.pie[data-v-7ba5bd90]')}</style>`;
+  };
   const file = (name) => path.join(folder, 'css', name);
   const read = (name) => fs.readFileSync(file(name), 'utf8');
   fs.writeFileSync(path.join(folder, 'index.html'), HTML);
@@ -53,12 +82,13 @@ async function site(folder, port = 0) {
     const css = request.url.startsWith('/css/');
     response.setHeader('Content-Type', css ? 'text/css' : 'text/html; charset=utf-8');
     const text = css && fs.readFileSync(path.join(folder, request.url.split('?')[0]), 'utf8');
-    response.end(css ? (request.url.includes('.module.') ? compile(text) : text) : HTML);
+    response.end(css ? (request.url.includes('.module.') ? compile(text) : text) : page());
   });
   await new Promise((done) => server.listen(port, '127.0.0.1', done));
   // Que la prueba pueda terminar aunque nadie pare el servidor.
   server.unref();
-  const files = ['css/base.css', 'css/botones.css', 'css/aviso.module.css'];
-  return { url: `http://localhost:${server.address().port}/`, file, read, files };
+  const files = ['css/base.css', 'css/botones.css', 'css/aviso.module.css', 'src/Pie.vue'];
+  const url = `http://localhost:${server.address().port}/`;
+  return { url, file, read, files, pie: () => fs.readFileSync(component, 'utf8') };
 }
-module.exports = { AVISO, BASE, BOTONES, site };
+module.exports = { AVISO, BASE, BOTONES, PIE, site };

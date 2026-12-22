@@ -9,7 +9,7 @@ const path = require('node:path');
 
 async function connectWeb({ browser, page, id }) {
   const folder = path.join(results, path.basename(process.argv[1], '.cjs'));
-  const { url, file, read, files } = await createSite(folder);
+  const { url, file, read, files, pie } = await createSite(folder);
 
   // En otra ventana: Chrome frena las pestañas que no están delante.
   const other = await browser.newContext({ viewport: { width: 1000, height: 700 } });
@@ -106,11 +106,11 @@ async function connectWeb({ browser, page, id }) {
   await page.goto(appUrl.replace('#ejemplo', ''));
   await id('home-web').click();
   await page.getByRole('button', { name: 'Elegir la carpeta' }).click();
-  await page.getByText(files.length + ' archivos de estilos').waitFor();
+  await page.getByText(files.length + ' archivos con estilos').waitFor();
   await page.getByRole('button', { name: 'Tienda de prueba' }).click();
   await id('web-slot').waitFor();
   return {
-    ...{ url, file, read, site, placed, opened, loaded, delay },
+    ...{ url, file, read, pie, site, placed, opened, loaded, delay },
     ...{ field, write, style, until, choose, chosen, comeBack },
   };
 }

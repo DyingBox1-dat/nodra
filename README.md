@@ -37,11 +37,11 @@ Solo en el programa de Windows.
 1. Elige la carpeta de tu web y ábrela. Si la tienes en marcha con Vite, Next, Live Server u otro parecido, aparecerá en la lista; si son archivos sueltos, NODRA abre su `index.html`.
 2. Pulsa **Elegir elemento** (**Ctrl+Mayús+C**) y haz clic en lo que quieras cambiar. A la derecha verás sus estilos y de qué archivo sale cada uno.
 3. Cambia colores, letras, espacios o tamaños. Se ve al momento y nada toca tus archivos todavía. Un aviso indica a cuántos elementos afecta cada regla.
-4. **Ver las líneas que cambian** enseña la diferencia antes de guardar. Al guardar solo se tocan esas líneas de los archivos CSS, y la versión anterior queda en `%LOCALAPPDATA%\NODRA\Copias`.
+4. **Ver las líneas que cambian** enseña la diferencia antes de guardar. Al guardar solo se tocan esas líneas, en los archivos CSS o dentro del `<style>` de un componente de Vue, Svelte o Astro, y la versión anterior queda en `%LOCALAPPDATA%\NODRA\Copias`.
 
 Lo que no se puede guardar en un archivo CSS (cambiar un único elemento, por ejemplo, o dejar una nota) se reúne en un encargo para que lo aplique Claude Code.
 
-NODRA solo abre webs de este equipo y solo escribe archivos `.css` de la carpeta que has elegido.
+NODRA solo abre webs de este equipo y de la carpeta que has elegido solo escribe estilos: archivos `.css` y, en los componentes `.vue`, `.svelte` y `.astro`, lo que va dentro de `<style>`.
 
 ### Lienzo libre: desde cero
 
@@ -70,18 +70,18 @@ En Windows, **Ayuda → Copiar datos para pedir ayuda** copia la versión de NOD
 
 **F1** enseña todos los atajos y **Ctrl+K** busca cualquier acción por su nombre. Los más usados:
 
-| Para | Haz esto |
-| --- | --- |
-| Moverte por el lienzo | Espacio y arrastrar, botón central o rueda |
-| Acercar y alejar | Ctrl y rueda, o Ctrl+Espacio y arrastrar |
-| Encajar todo · Ver al 100 % | Ctrl+0 · Ctrl+1 |
-| Elegir varias capas | Mayús y clic, o arrastrar desde el fondo |
-| Mover sin ajuste magnético | Mantén Alt después de empezar a arrastrar |
-| Mantener la proporción | Mantén Mayús |
-| Escribir en una capa | Doble clic |
-| Duplicar · Agrupar | Ctrl+J · Ctrl+G |
-| Cambiar el grosor del pincel | Alt y arrastrar con el botón derecho |
-| Ocultar los paneles | Tabulador |
+| Para                         | Haz esto                                   |
+| ---------------------------- | ------------------------------------------ |
+| Moverte por el lienzo        | Espacio y arrastrar, botón central o rueda |
+| Acercar y alejar             | Ctrl y rueda, o Ctrl+Espacio y arrastrar   |
+| Encajar todo · Ver al 100 %  | Ctrl+0 · Ctrl+1                            |
+| Elegir varias capas          | Mayús y clic, o arrastrar desde el fondo   |
+| Mover sin ajuste magnético   | Mantén Alt después de empezar a arrastrar  |
+| Mantener la proporción       | Mantén Mayús                               |
+| Escribir en una capa         | Doble clic                                 |
+| Duplicar · Agrupar           | Ctrl+J · Ctrl+G                            |
+| Cambiar el grosor del pincel | Alt y arrastrar con el botón derecho       |
+| Ocultar los paneles          | Tabulador                                  |
 
 ## Desarrollo
 

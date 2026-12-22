@@ -79,9 +79,8 @@ Recomendación: solicitar SignPath. NODRA es MIT, público y ya se compila en Gi
 
 ## 6. Modo Proyecto: más tipos de web
 
-Hoy se editan archivos `.css`, incluidos los CSS Modules y los estilos de componentes de Vue, Angular y Astro cuando están en su propio archivo. Por orden de utilidad:
+Hoy se editan archivos `.css` (también CSS Modules) y los `<style>` en CSS de los componentes `.vue`, `.svelte` y `.astro`. Quedan sin escribir los `<style module>`, porque sus nombres cambian al compilar. Por orden de utilidad:
 
-1. **Estilos dentro de un componente** (`<style>` de un `.vue`, `.svelte` o `.astro`): es CSS normal entre dos etiquetas. `src/core/css.ts` ya sabe cambiar solo las líneas necesarias; falta leer y escribir ese trozo del archivo. Obliga a ampliar los tipos que `windows/WebProject.cs` permite escribir, así que el resto del archivo tiene que quedar idéntico, byte a byte, y con su prueba.
 2. **Sass y otros con mapa de origen**: las hojas traen `sourceMapURL`. Con él se puede decir en qué línea del `.scss` está cada cosa y pasarlo al encargo. No escribas en `.scss`: una propiedad puede venir de una mezcla o de un cálculo.
 3. **Tailwind**: el estilo está en las clases del HTML. Lo útil es que el encargo traduzca el cambio («de `p-4` a `p-6`») con el tamaño más cercano de su escala.
 4. **`https://localhost`** con certificado propio: WebView2 lo rechaza. Acéptalo solo para este equipo con `ServerCertificateErrorDetected`, comprobando la dirección con `IsLocal`.

@@ -6,6 +6,7 @@ import {
   editCss,
   isWhole,
   linesOf,
+  parseComponent,
   parseCss,
   written,
   type Declaration,
@@ -13,11 +14,15 @@ import {
   type Rule,
 } from './css';
 
-/** Un archivo de estilos. Los cambios se cuentan desde `base`; `disk` es lo que hay guardado. */
+/**
+ * Un archivo con estilos. Los cambios se cuentan desde `base`; `disk` es lo que hay guardado.
+ * En un componente, las reglas son solo las de sus `<style>`: el resto no se toca.
+ */
 export interface SourceFile {
   base: string;
   disk: string;
   rules: Rule[];
+  parse: (text: string) => Rule[];
 }
 export type Files = Record<string, SourceFile>;
 /** Una regla concreta: la número `nth` del archivo entre las que se escriben igual. */
@@ -36,11 +41,11 @@ export type StyleEdit = RuleRef & Edit;
 export const loosePath = (page: string) => '?' + page;
 export const isLoose = (path: string) => path.startsWith('?');
 
-export const sourceFile = (text: string): SourceFile => ({
-  base: text,
-  disk: text,
-  rules: parseCss(text),
-});
+export const isComponent = (path: string) => !isLoose(path) && /\.(vue|svelte|astro)$/i.test(path);
+export function sourceFile(text: string, path = ''): SourceFile {
+  const parse = isComponent(path) ? parseComponent : parseCss;
+  return { base: text, disk: text, rules: parse(text), parse };
+}
 export const idOf = ({ path, key, nth }: RuleRef) => [path, key, nth].join('\n');
 export const sameRule = (a: RuleRef | null, b: RuleRef | null) =>
   a === b || (!!a && !!b && a.path === b.path && a.key === b.key && a.nth === b.nth);
@@ -106,8 +111,13 @@ const valueIn = (declarations: Declaration[], name: string) => {
 /** Añade cambios a la lista. Volver al valor original quita el cambio. */
 export function mergeEdits(files: Files, edits: StyleEdit[], ref: RuleRef, changes: Edit[]) {
   const rule = ruleOf(files, ref);
-  // Un valor a medio escribir estropearía el resto del archivo.
-  const safe = changes.filter(({ name, value }) => value === null || isWhole(name, value));
+  // Un valor a medio escribir estropearía el resto del archivo. En un componente, además,
+  // «</style» cerraría sus estilos.
+  const safe = changes.filter(
+    ({ name, value }) =>
+      value === null ||
+      (isWhole(name, value) && !(isComponent(ref.path) && /<\/style/i.test(value)))
+  );
   if (!rule || !safe.length) return edits;
   const names = new Set(safe.map((change) => change.name));
   const { path, key, nth } = ref;
@@ -125,7 +135,7 @@ const saved = new WeakMap<SourceFile, Rule[]>();
 function rulesOnDisk(file: SourceFile) {
   const known = file.disk === file.base ? file.rules : saved.get(file);
   if (known) return known;
-  const rules = parseCss(file.disk);
+  const rules = file.parse(file.disk);
   saved.set(file, rules);
   return rules;
 }
@@ -201,7 +211,7 @@ export function restore(files: Files, edits: StyleEdit[], kept: KeptEdit[]) {
 export function rebase(files: Files, path: string, fresh: string) {
   const file = files[path];
   const disk = rulesOnDisk(file);
-  const next: Files = { ...files, [path]: sourceFile(fresh) };
+  const next: Files = { ...files, [path]: sourceFile(fresh, path) };
   return {
     files: next,
     /** Una lista de cambios, contada desde el archivo nuevo, y los que ya no tienen sitio. */
@@ -270,8 +280,26 @@ const unmarked = (key: string) =>
     .replace(/\[_nghost-[\w-]+\]/g, ':host')
     .replace(/\[(?:_ngcontent|data-v|data-astro-cid)-[\w-]+\]/g, '');
 
+/** Svelte y Astro marcan también con clases, y al quitar una marca pueden sobrar espacios. */
+const unscoped = (key: string) =>
+  unmarked(key)
+    .replace(/:where\(\.(?:svelte|astro)-[\w-]+\)/g, '')
+    .replace(/\.(?:svelte-[a-z0-9]+|astro-[a-zA-Z0-9]{8})(?![\w-])/g, '')
+    .replace(/ +/g, ' ')
+    .split(' | ')
+    .map((part) => part.trim())
+    .join(' | ');
+/** En un componente, sin lo que solo entiende su compilador: «:deep(.a)» sale como «.a». */
+const built = (key: string) =>
+  key.replace(/(?::global|::?v-deep|:deep|::?v-slotted|:slotted|::v-global)\(([^()]*)\)/g, '$1');
+
 /** Si una regla de la web puede ser la del archivo, mirando solo cómo se escribe. */
 export function mayBe({ path, key }: Pick<RuleRef, 'path' | 'key'>) {
+  if (isComponent(path)) {
+    const own = built(key);
+    return (live: string) =>
+      live === key || live === own || unmarked(live) === own || unscoped(live) === own;
+  }
   if (!MODULE.test(path)) return (live: string) => live === key || unmarked(live) === key;
   const pattern = new RegExp(`^${compiled(path, key)}$`);
   return (live: string) => live === key || pattern.test(live);
@@ -295,17 +323,26 @@ function indexOf(files: Files) {
     for (const entry of rulesOf(files, path)) {
       const { key } = entry.ref;
       if (MODULE.test(path)) index.modules.push({ ...entry, may: mayBe(entry.ref) });
-      else index.rules.set(key, [...(index.rules.get(key) ?? []), entry]);
+      else {
+        const own = isComponent(path) ? built(key) : key;
+        index.rules.set(own, [...(index.rules.get(own) ?? []), entry]);
+      }
     }
   }
   indexes.set(files, index);
   return index;
 }
-/** Lo que al compilar un módulo desaparece o cambia de nombre no sirve para comparar. */
-const comparable = (path: string, declarations: Declaration[]) =>
-  MODULE.test(path)
-    ? declarations.filter(({ name }) => !/^(composes|animation(-name)?)$/.test(name))
-    : declarations;
+/** Lo que al compilar desaparece o cambia de nombre no sirve para comparar. */
+const comparable = (path: string, declarations: Declaration[]) => {
+  if (MODULE.test(path))
+    return declarations.filter(({ name }) => !/^(composes|animation(-name)?)$/.test(name));
+  // Vue cambia «v-bind(color)» por una variable suya, y los nombres de las animaciones.
+  if (isComponent(path))
+    return declarations.filter(
+      ({ name, value }) => !/^animation(-name)?$/.test(name) && !value.includes('v-bind(')
+    );
+  return declarations;
+};
 
 /** Cuánto se parece la dirección de una hoja a la de un archivo: carpetas iguales desde el final. */
 function nearness(origin: string, path: string) {
@@ -318,10 +355,16 @@ function nearness(origin: string, path: string) {
 /** Devuelve cómo encontrar en los archivos una regla de la web abierta. */
 export function finder(files: Files, edits: StyleEdit[]) {
   const { rules, modules } = indexOf(files);
+  /** Las reglas de componentes a las que se llega quitando las marcas de Svelte o Astro. */
+  const scoped = (key: string) => {
+    const found = rules.get(unscoped(key))?.filter(({ ref }) => isComponent(ref.path));
+    return found?.length ? found : undefined;
+  };
   return ({ key, nth, of, declarations, origin }: LiveRule): RuleRef | null => {
     const alike = (
       rules.get(key) ??
       rules.get(unmarked(key)) ??
+      scoped(key) ??
       modules.filter((entry) => key && entry.may(key))
     ).map(({ ref, rule }) => {
       const { same, whole } = nearness(origin, ref.path);
